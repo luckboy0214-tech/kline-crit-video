@@ -1,0 +1,1799 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>上证指数 · 2026.12.01 量价暴击 K线与分时动画 (6 Themes)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    background: #070a12;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  }
+  canvas {
+    width: 1080px; height: 1080px;
+    display: block;
+    background: #0C101C;
+  }
+</style>
+</head>
+<body>
+<canvas id="stage" width="1080" height="1080"></canvas>
+<script src="audio_env.js"></script>
+<script>
+(() => {
+  'use strict';
+
+  const W = 1080, H = 1080, FPS = 60, DURATION = 15.0, TOTAL_FRAMES = 900;
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d', { alpha: false });
+
+  const FONT_SANS  = '"Microsoft YaHei", "PingFang SC", "Noto Sans SC", sans-serif';
+  const FONT_SERIF = '"STSong", "SimSun", "Songti SC", "Georgia", "Times New Roman", serif';
+  const FONT_NUM   = '"Bahnschrift", "DIN Alternate", "Consolas", "JetBrains Mono", monospace';
+  const FONT_TERM  = '"Consolas", "Courier New", "Microsoft YaHei", monospace';
+
+  // =========================================================================
+  // 6 BUILT-IN THEME PRESETS
+  // Switch via DEFAULT_THEME below OR URL query ?theme=<id> / --theme <id>
+  // IDs: 'dark-neon' | 'research-white' | 'bloomberg-amber' | 'cyber-glitch'
+  //      | 'vintage-newspaper' | 'minimal-pro'
+  // =========================================================================
+  const DEFAULT_THEME = 'dark-neon';
+
+  const THEMES = {
+    'dark-neon': {
+      id: 'dark-neon',
+      nameCN: '暗黑霓虹量化暴击风',
+      isLight: false,
+      fontCN: FONT_SANS,
+      fontNum: FONT_NUM,
+      bgDeep: '#070A13',
+      cardTop: '#131B2E', cardMid: '#0D1323', cardBot: '#090E1B',
+      cardRadius: 28,
+      cardBorder: 'rgba(145, 180, 255, 0.24)',
+      grid: 'rgba(148, 178, 255, 0.08)',
+      gridMajor: 'rgba(148, 178, 255, 0.14)',
+      up: '#FF3B3B', upTop: '#FF6363', upBot: '#D92020',
+      down: '#14C07A', downTop: '#2AE096', downBot: '#0C9A60',
+      accent: '#FFC23D', cyan: '#4CC9F0', purple: '#C77DFF',
+      text: '#F2F6FF', sub: '#8E9DBB', dim: '#556382',
+      pinBg: 'rgba(12, 18, 34, 0.94)', pinText: '#FFFFFF',
+      badgeBg0: 'rgba(15, 22, 39, 0.99)', badgeBg1: 'rgba(9, 13, 25, 0.99)', badgeText: '#FFFFFF',
+      footerBg: 'rgba(18, 26, 46, 0.78)', footerBorder: 'rgba(148, 178, 255, 0.14)',
+      candleRadius: 5,
+      useGlow: true,
+      shakeScale: 1.0,
+      vfxMode: 'full', // full 6-layer shockwave + rays + sparks
+      badgeStyle: 'neon',
+      footerStyle: 'eq'
+    },
+    'research-white': {
+      id: 'research-white',
+      nameCN: '白底极简投研研报风',
+      isLight: true,
+      fontCN: FONT_SANS,
+      fontNum: FONT_NUM,
+      bgDeep: '#F3F5F8',
+      cardTop: '#FFFFFF', cardMid: '#FFFFFF', cardBot: '#FFFFFF',
+      cardRadius: 14,
+      cardBorder: '#E2E8F0',
+      topBarColor: '#0F294A',
+      grid: '#EDF2F7',
+      gridMajor: '#CBD5E1',
+      up: '#D92D20', upTop: '#D92D20', upBot: '#B91C1C',
+      down: '#0F9D58', downTop: '#0F9D58', downBot: '#047857',
+      accent: '#0F294A', cyan: '#2563EB', purple: '#7C3AED', ma5: '#D97706',
+      text: '#0F172A', sub: '#475569', dim: '#64748B',
+      pinBg: 'rgba(255, 255, 255, 0.97)', pinText: '#0F172A',
+      badgeBg0: '#FFFFFF', badgeBg1: '#F8FAFC', badgeText: '#0F172A',
+      footerBg: '#F8FAFC', footerBorder: '#E2E8F0',
+      candleRadius: 2.5,
+      useGlow: false,
+      shakeScale: 0.0,
+      vfxMode: 'subtle',
+      badgeStyle: 'editorial',
+      footerStyle: 'kpi'
+    },
+    'bloomberg-amber': {
+      id: 'bloomberg-amber',
+      nameCN: '彭博黑橙终端风',
+      isLight: false,
+      fontCN: FONT_SANS,
+      fontNum: FONT_TERM,
+      bgDeep: '#000000',
+      cardTop: '#08090C', cardMid: '#050608', cardBot: '#050608',
+      cardRadius: 0,
+      cardBorder: '#2E323B',
+      grid: 'rgba(130, 145, 165, 0.22)',
+      gridMajor: '#2E323B',
+      up: '#FF3B30', upTop: '#FF3B30', upBot: '#E0241A',
+      down: '#00E676', downTop: '#00E676', downBot: '#00C853',
+      accent: '#FF9900', cyan: '#00D4FF', purple: '#D966FF', ma5: '#FFD166',
+      text: '#FFFFFF', sub: '#A0AAB8', dim: '#8A94A6',
+      pinBg: 'rgba(8, 10, 14, 0.96)', pinText: '#FFFFFF',
+      badgeBg0: 'rgba(12, 14, 18, 0.98)', badgeBg1: 'rgba(8, 10, 14, 0.98)', badgeText: '#FFFFFF',
+      footerBg: '#121418', footerBorder: '#2E323B',
+      candleRadius: 0,
+      useGlow: false,
+      shakeScale: 0.35,
+      vfxMode: 'terminal',
+      badgeStyle: 'terminal',
+      footerStyle: 'fkeys'
+    },
+    'cyber-glitch': {
+      id: 'cyber-glitch',
+      nameCN: '赛博霓虹故障风',
+      isLight: false,
+      fontCN: FONT_SANS,
+      fontNum: FONT_NUM,
+      bgDeep: '#070212',
+      cardTop: 'rgba(14, 5, 32, 0.88)', cardMid: 'rgba(10, 4, 24, 0.88)', cardBot: 'rgba(18, 5, 36, 0.90)',
+      cardRadius: 0,
+      cardBorder: '#00F0FF',
+      grid: 'rgba(0, 240, 255, 0.10)',
+      gridMajor: 'rgba(255, 42, 133, 0.28)',
+      up: '#FF2A85', upTop: '#FF4DA6', upBot: '#D81B60',
+      down: '#00F5B8', downTop: '#33FFCC', downBot: '#00C49A',
+      accent: '#FFE600', cyan: '#00F0FF', purple: '#F72585',
+      text: '#FFFFFF', sub: '#00F0FF', dim: '#8577A8',
+      pinBg: 'rgba(10, 4, 24, 0.95)', pinText: '#FFFFFF',
+      badgeBg0: '#0A0418', badgeBg1: '#14062A', badgeText: '#FFFFFF',
+      footerBg: 'rgba(20, 8, 42, 0.90)', footerBorder: '#FF2A85',
+      candleRadius: 0,
+      useGlow: true,
+      shakeScale: 1.12,
+      vfxMode: 'cyber',
+      badgeStyle: 'cyber',
+      footerStyle: 'eq'
+    },
+    'vintage-newspaper': {
+      id: 'vintage-newspaper',
+      nameCN: '复古金融报纸风',
+      isLight: true,
+      fontCN: FONT_SERIF,
+      fontNum: FONT_SERIF,
+      bgDeep: '#F2E5D3',
+      cardTop: '#F2E5D3', cardMid: '#F2E5D3', cardBot: '#F2E5D3',
+      cardRadius: 0,
+      cardBorder: '#1F1A17',
+      grid: 'rgba(31, 26, 23, 0.18)',
+      gridMajor: '#1F1A17',
+      up: '#A8261C', upTop: '#A8261C', upBot: '#8A1D14',
+      down: '#1D5E46', downTop: '#1D5E46', downBot: '#154735',
+      accent: '#A8261C', cyan: '#2C4C6E', purple: '#6D5C4E', ma5: '#9C631E',
+      text: '#1F1A17', sub: '#5A4D41', dim: '#6B5C4E',
+      pinBg: 'rgba(242, 229, 211, 0.96)', pinText: '#1F1A17',
+      badgeBg0: 'rgba(242, 229, 211, 0.96)', badgeBg1: 'rgba(235, 220, 198, 0.96)', badgeText: '#A8261C',
+      footerBg: 'rgba(242, 229, 211, 0.0)', footerBorder: '#1F1A17',
+      candleRadius: 0,
+      useGlow: false,
+      shakeScale: 0.20,
+      vfxMode: 'stamp',
+      badgeStyle: 'stamp',
+      footerStyle: 'news'
+    },
+    'minimal-pro': {
+      id: 'minimal-pro',
+      nameCN: '极简无特效专业复盘风',
+      isLight: false,
+      fontCN: FONT_SANS,
+      fontNum: FONT_NUM,
+      bgDeep: '#0D1117',
+      cardTop: '#131820', cardMid: '#131820', cardBot: '#131820',
+      cardRadius: 16,
+      cardBorder: '#242C38',
+      grid: '#1D2430',
+      gridMajor: '#242C38',
+      up: '#EF5350', upTop: '#EF5350', upBot: '#EF5350',
+      down: '#26A69A', downTop: '#26A69A', downBot: '#26A69A',
+      accent: '#E3B341', cyan: '#58A6FF', purple: '#BC8CFF',
+      text: '#F0F6FC', sub: '#8B949E', dim: '#6E7681',
+      pinBg: 'rgba(27, 34, 44, 0.96)', pinText: '#E6EDF3',
+      badgeBg0: '#1B222C', badgeBg1: '#181E28', badgeText: '#E6EDF3',
+      footerBg: '#181E28', footerBorder: '#242C38',
+      candleRadius: 2,
+      useGlow: false,
+      shakeScale: 0.0,
+      vfxMode: 'none',
+      badgeStyle: 'quiet',
+      footerStyle: 'pro'
+    }
+  };
+
+  const urlTheme = new URLSearchParams(location.search).get('theme');
+  const THEME_ID = (urlTheme && THEMES[urlTheme]) ? urlTheme : DEFAULT_THEME;
+  const T = THEMES[THEME_ID];
+  document.documentElement.style.background = T.bgDeep;
+  document.body.style.background = T.bgDeep;
+
+  const FONT_CN = T.fontCN;
+  const FONT_MA = T.fontNum;
+  const PAL = {
+    bg: T.cardMid,
+    bgDeep: T.bgDeep,
+    grid: T.grid,
+    gridMajor: T.gridMajor,
+    up: T.up,
+    upGlow: hexAlphaRaw(T.up, 0.55),
+    down: T.down,
+    downGlow: hexAlphaRaw(T.down, 0.55),
+    accent: T.accent,
+    accentGlow: hexAlphaRaw(T.accent, 0.65),
+    ma5: T.ma5 || T.accent,
+    cyan: T.cyan,
+    purple: T.purple,
+    text: T.text,
+    sub: T.sub,
+    dim: T.dim
+  };
+
+  function hexAlphaRaw(hex, a) {
+    if (!hex || !hex.startsWith('#')) return hex;
+    const c = hex.replace('#', '');
+    return `rgba(${parseInt(c.slice(0,2),16)},${parseInt(c.slice(2,4),16)},${parseInt(c.slice(4,6),16)},${a})`;
+  }
+
+  // Deterministic PRNG
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function() {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Cached offscreen procedural textures (zero per-frame overhead at 60fps!)
+  let paperCache = null;
+  if (THEME_ID === 'vintage-newspaper') {
+    paperCache = document.createElement('canvas');
+    paperCache.width = W; paperCache.height = H;
+    const pc = paperCache.getContext('2d');
+    pc.fillStyle = '#F2E5D3';
+    pc.fillRect(0, 0, W, H);
+    const rng = mulberry32(1929);
+    for (let i = 0; i < 6500; i++) {
+      const x = rng() * W, y = rng() * H;
+      pc.fillStyle = rng() > 0.5 ? 'rgba(90, 62, 38, 0.045)' : 'rgba(255, 250, 240, 0.08)';
+      pc.fillRect(x, y, 1 + rng() * 2.5, 1 + rng() * 1.5);
+    }
+  }
+  let scanlineCache = null;
+  if (THEME_ID === 'cyber-glitch') {
+    scanlineCache = document.createElement('canvas');
+    scanlineCache.width = W; scanlineCache.height = H;
+    const sc = scanlineCache.getContext('2d');
+    sc.fillStyle = 'rgba(0, 0, 0, 0.15)';
+    for (let y = 0; y < H; y += 4) sc.fillRect(0, y, W, 1.5);
+  }
+
+  // Easing & C1/C2 spring helpers
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const invLerp = (a, b, v) => clamp((v - a) / (b - a), 0, 1);
+  const smoothstep = (a, b, x) => {
+    const t = invLerp(a, b, x);
+    return t * t * (3 - 2 * t);
+  };
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const easeOutExpo = t => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+  const easeInOutCubic = t => {
+    t = clamp(t, 0, 1);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  };
+  function springOut(t, freq = 9.2, damp = 6.8) {
+    t = clamp(t, 0, 1);
+    if (t <= 0) return 0;
+    if (t >= 1) return 1;
+    const raw = 1 - Math.exp(-damp * t) * (Math.cos(freq * t) + (damp / freq) * 0.42 * Math.sin(freq * t));
+    const onset = smoothstep(0, 0.14, t);
+    return lerp(t * t * (3 - 2 * t) * 1.15, raw, onset);
+  }
+  function smoothImpulse(dt, rise = 0.055, fall = 0.34) {
+    if (dt <= 0 || dt > fall * 4.5) return 0;
+    const val = (1 - Math.exp(-dt / rise)) * Math.exp(-dt / fall);
+    return clamp(val * 1.55, 0, 1);
+  }
+  function hermite(t, p0, p1, m0, m1) {
+    t = clamp(t, 0, 1);
+    const t2 = t * t, t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * p0 + (t3 - 2 * t2 + t) * m0 + (-2 * t3 + 3 * t2) * p1 + (t3 - t2) * m1;
+  }
+
+  // 5-tap Gaussian temporal smoothing on AUDIO_ENV
+  const ENV = window.AUDIO_ENV || { rms: new Array(TOTAL_FRAMES).fill(0.3), bass: new Array(TOTAL_FRAMES).fill(0.3) };
+  function getAudioAtTime(tSec) {
+    const fExact = clamp(tSec * FPS, 0, ENV.rms.length - 1);
+    const f0 = Math.floor(fExact);
+    const weights = [0.08, 0.22, 0.40, 0.22, 0.08];
+    let r = 0, b = 0;
+    for (let k = -2; k <= 2; k++) {
+      const idx = clamp(f0 + k, 0, ENV.rms.length - 1);
+      const w = weights[k + 2];
+      r += (ENV.rms[idx] || 0) * w;
+      b += (ENV.bass[idx] || 0) * w;
+    }
+    return { rms: r, bass: b };
+  }
+
+  // =========================================================================
+  // TICKER & REAL MARKET DATA (Customize this block per target stock/index!)
+  // =========================================================================
+  const META = {
+    codePill: 'SSE · 000001',
+    bbgCmd: '000001 CH Equity  GP',
+    nameCN: '上证指数',
+    eyebrow: 'EQUITY STRATEGY  |  INDEX TECHNICAL BRIEF',
+    newsMasthead: '量 化 金 融 日 报  ·  THE QUANT CHRONICLE',
+    newsDate: 'SHANGHAI  ·  2026.12.01  ·  SSE COMPOSITE',
+    dateShort: '12.01',
+    keyLevel: 3600,
+    keyLevelLabel: '3600 整数关口',
+    supportLevel: 3640,
+    supportLabel: '3640 支撑位',
+    volUnit: '万亿',
+    volTitleDaily: '两市成交额 (万亿)',
+    volTitleIntra: '12.01 分时量能柱 · 全天 1.90万亿',
+    volThreshold: 2.0,
+    volThresholdLabel: '2.0T',
+    volMax: 2.55
+  };
+
+  const DAILY = [
+    { d: '11/12', o: 3532.4, h: 3558.2, l: 3516.8, c: 3548.6, v: 1.56, pct:  0.46 },
+    { d: '11/13', o: 3549.2, h: 3574.5, l: 3538.0, c: 3566.1, v: 1.64, pct:  0.49 },
+    { d: '11/16', o: 3563.5, h: 3586.0, l: 3545.2, c: 3551.8, v: 1.59, pct: -0.40 },
+    { d: '11/17', o: 3548.0, h: 3564.3, l: 3521.6, c: 3530.4, v: 1.48, pct: -0.60 },
+    { d: '11/18', o: 3531.0, h: 3562.8, l: 3526.2, c: 3555.9, v: 1.54, pct:  0.72 },
+    { d: '11/19', o: 3558.2, h: 3581.4, l: 3549.5, c: 3572.3, v: 1.62, pct:  0.46 },
+    { d: '11/20', o: 3570.1, h: 3588.6, l: 3552.0, c: 3561.4, v: 1.51, pct: -0.31 },
+    { d: '11/23', o: 3559.8, h: 3576.2, l: 3538.9, c: 3544.7, v: 1.44, pct: -0.47 },
+    { d: '11/24', o: 3546.0, h: 3561.5, l: 3534.2, c: 3548.5, v: 1.46, pct:  0.11 },
+    { d: '11/25', o: 3548.10, h: 3556.40, l: 3468.90, c: 3476.47, v: 1.68, pct: -2.03, tag: '回调洗盘' },
+    { d: '11/26', o: 3477.50, h: 3494.20, l: 3461.80, c: 3476.88, v: 1.39, pct:  0.01, tag: '缩量十字星' },
+    { d: '11/27', o: 3485.10, h: 3614.20, l: 3480.30, c: 3606.49, v: 2.18, pct:  3.73, crit: 1, tag: '放量穿三线' },
+    { d: '11/30', o: 3612.80, h: 3682.10, l: 3605.40, c: 3674.49, v: 2.26, pct:  1.89, crit: 2, tag: '连阳冲锋' },
+    { d: '12/01', o: 3644.20, h: 3667.18, l: 3640.41, c: 3653.22, v: 1.90, pct: -0.58, today: true, tag: '今日震荡' }
+  ];
+
+  function calcMA(period) {
+    return DAILY.map((_, i) => {
+      let sum = 0;
+      for (let k = 0; k < period; k++) {
+        const idx = i - k;
+        sum += idx >= 0 ? DAILY[idx].c : 3538.0 + (idx % 3) * 4;
+      }
+      return sum / period;
+    });
+  }
+  const MA5 = calcMA(5), MA10 = calcMA(10), MA20 = calcMA(20);
+
+  const INTRA_ANCHORS = [
+    [0.00, 3644.20, 1.35],
+    [0.04, 3642.85, 1.15],
+    [0.10, 3649.60, 0.92],
+    [0.16, 3654.40, 0.88],
+    [0.22, 3659.80, 1.05],
+    [0.28, 3667.18, 1.42],
+    [0.34, 3662.40, 0.85],
+    [0.42, 3656.20, 0.72],
+    [0.50, 3651.80, 0.68],
+    [0.56, 3649.10, 0.84],
+    [0.62, 3643.90, 1.28],
+    [0.65, 3640.41, 1.68],
+    [0.71, 3645.80, 1.12],
+    [0.76, 3649.50, 1.24],
+    [0.83, 3654.10, 0.96],
+    [0.91, 3651.70, 0.82],
+    [0.96, 3654.40, 1.08],
+    [1.00, 3653.22, 1.32]
+  ];
+
+  const INTRA_N = 96;
+  const INTRA = [];
+  (() => {
+    const rng = mulberry32(20261201);
+    let cumPV = 0, cumV = 0;
+    for (let i = 0; i <= INTRA_N; i++) {
+      const u = i / INTRA_N;
+      let k = 0;
+      while (k < INTRA_ANCHORS.length - 2 && u > INTRA_ANCHORS[k + 1][0]) k++;
+      const a0 = INTRA_ANCHORS[k], a1 = INTRA_ANCHORS[k + 1];
+      const segT = clamp((u - a0[0]) / Math.max(1e-6, a1[0] - a0[0]), 0, 1);
+      const mu = (1 - Math.cos(segT * Math.PI)) * 0.5;
+      let p = lerp(a0[1], a1[1], mu);
+      let v = lerp(a0[2], a1[2], mu);
+      const distAnchor = Math.min(segT, 1 - segT);
+      p += (rng() - 0.5) * 1.45 * Math.sin(distAnchor * Math.PI);
+      v = Math.max(0.25, v + (rng() - 0.5) * 0.28);
+      p = clamp(p, 3640.41, 3667.18);
+      if (i === 0) p = 3644.20;
+      if (i === INTRA_N) p = 3653.22;
+      if (Math.abs(u - 0.28) < 0.008) p = 3667.18;
+      if (Math.abs(u - 0.65) < 0.008) p = 3640.41;
+      cumPV += p * v;
+      cumV += v;
+      INTRA.push({ u, p, avg: cumPV / cumV, v });
+    }
+    INTRA.highIdx = Math.round(0.28 * INTRA_N);
+    INTRA[INTRA.highIdx].p = 3667.18;
+    INTRA.lowIdx = Math.round(0.65 * INTRA_N);
+    INTRA[INTRA.lowIdx].p = 3640.41;
+  })();
+
+  const PREV_CLOSE = 3674.49;
+
+  function makeBurst(seed, count, colors, speedMin, speedMax, upwardBias = 0) {
+    const rng = mulberry32(seed);
+    const arr = [];
+    for (let i = 0; i < count; i++) {
+      const ang = rng() * Math.PI * 2;
+      const spd = lerp(speedMin, speedMax, Math.pow(rng(), 0.7));
+      arr.push({
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd + upwardBias,
+        size: lerp(2.5, 7.5, rng()),
+        color: colors[Math.floor(rng() * colors.length)],
+        life: lerp(0.45, 1.05, rng()),
+        drag: lerp(2.2, 4.0, rng()),
+        spark: rng() > 0.38
+      });
+    }
+    return arr;
+  }
+
+  const BURSTS = {
+    crit1: makeBurst(1127, 68, [PAL.accent, PAL.up, '#FFF3C4', PAL.cyan], 180, 760, -110),
+    crit2: makeBurst(1130, 52, [PAL.accent, PAL.up, '#FFF7D6'], 160, 620, -90),
+    highPeak: makeBurst(1037, 28, [PAL.accent, '#FFF3C4', PAL.cyan], 90, 320, -60),
+    crit3: makeBurst(1331, 64, [PAL.down, PAL.accent, '#9BFFCE', '#FFFFFF'], 160, 680, -80),
+    finale: makeBurst(1500, 74, [PAL.accent, PAL.up, '#FFF3C4', PAL.cyan], 160, 720, -100)
+  };
+
+  // Beat-synced timeline (override from extract_beats.mjs!)
+  const T_CRIT1       = 2.617;
+  const T_DOUBLE      = 3.400;
+  const T_CRIT2       = 5.017;
+  const T_TODAY_K     = 5.850;
+  const T_MORPH_START = 6.883;
+  const T_MORPH_END   = 7.580;
+  const T_INTRA_START = 7.420;
+  const T_INTRA_HIGH  = 9.533;
+  const T_CRIT3       = 11.917;
+  const T_FINALE      = 13.533;
+
+  const CARD  = { x: 42, y: 42, w: 996, h: 996, r: T.cardRadius };
+  const CHART = { x: 84, y: 248, w: 836, h: 446 };
+  const VOL   = { x: 84, y: 742, w: 836, h: 146 };
+
+  function roundRectPath(c, x, y, w, h, r) {
+    if (r <= 0.5) { c.beginPath(); c.rect(x, y, w, h); c.closePath(); return; }
+    r = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function chamferPath(c, x, y, w, h, cut) {
+    c.beginPath();
+    c.moveTo(x + cut, y); c.lineTo(x + w - cut, y); c.lineTo(x + w, y + cut);
+    c.lineTo(x + w, y + h - cut); c.lineTo(x + w - cut, y + h);
+    c.lineTo(x + cut, y + h); c.lineTo(x, y + h - cut); c.lineTo(x, y + cut);
+    c.closePath();
+  }
+
+  function hexAlpha(hex, a) {
+    const c = hex.replace('#', '');
+    const r = parseInt(c.slice(0, 2), 16);
+    const g = parseInt(c.slice(2, 4), 16);
+    const b = parseInt(c.slice(4, 6), 16);
+    return `rgba(${r},${g},${b},${clamp(a, 0, 1).toFixed(4)})`;
+  }
+
+  // Theme-adaptive Impact VFX (full / cyber / terminal / subtle / stamp / none)
+  function drawImpactVFX(c, cx, cy, dt, burst, primaryColor, secondaryColor, maxR = 320, intensity = 1.0) {
+    if (T.vfxMode === 'none' || dt < 0 || dt > 1.40) return;
+
+    // Restrained light-paper / editorial pulse ring (no harsh white wash!)
+    if (T.vfxMode === 'subtle' || T.vfxMode === 'stamp') {
+      if (dt > 0.72) return;
+      const rt = dt / 0.72;
+      const rad = lerp(14, maxR * 0.42, easeOutExpo(rt));
+      const a = smoothstep(0, 0.05, dt) * Math.pow(1 - rt, 1.8) * 0.55 * intensity;
+      c.save();
+      c.strokeStyle = hexAlpha(secondaryColor, a);
+      c.lineWidth = T.vfxMode === 'stamp' ? 2.5 : 2.0;
+      if (T.vfxMode === 'stamp') c.setLineDash([6, 4]);
+      c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2); c.stroke();
+      c.restore();
+      return;
+    }
+
+    // Crisp Bloomberg terminal pulse ring + reticle
+    if (T.vfxMode === 'terminal') {
+      if (dt > 0.65) return;
+      const rt = dt / 0.65;
+      const rad = lerp(12, maxR * 0.48, easeOutExpo(rt));
+      const a = smoothstep(0, 0.04, dt) * Math.pow(1 - rt, 1.7) * 0.85 * intensity;
+      c.save();
+      c.strokeStyle = hexAlpha(PAL.accent, a);
+      c.lineWidth = 2.2;
+      c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = hexAlpha(secondaryColor, a * 0.6);
+      c.lineWidth = 1.4;
+      c.strokeRect(cx - rad * 0.65, cy - rad * 0.65, rad * 1.3, rad * 1.3);
+      c.restore();
+      return;
+    }
+
+    // Full 6-layer silky VFX (`dark-neon` & `cyber-glitch`)
+    const fadeIn = smoothstep(0, 0.045, dt);
+    if (dt < 0.36) {
+      const ft = dt / 0.36;
+      const rad = lerp(22, maxR * 0.72, easeOutExpo(ft));
+      const env = smoothstep(0, 0.035, dt) * Math.pow(1 - ft, 1.55) * intensity;
+      const g = c.createRadialGradient(cx, cy, 0, cx, cy, rad);
+      g.addColorStop(0, `rgba(255, 255, 248, ${(0.88 * env).toFixed(4)})`);
+      g.addColorStop(0.28, hexAlpha(primaryColor, 0.50 * env));
+      g.addColorStop(0.65, hexAlpha(secondaryColor, 0.16 * env));
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.fillStyle = g;
+      c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2); c.fill();
+      c.restore();
+    }
+
+    c.save();
+    c.globalCompositeOperation = 'lighter';
+    for (let ring = 0; ring < 2; ring++) {
+      const rdt = dt - ring * 0.068;
+      if (rdt < 0 || rdt > 0.78) continue;
+      const rt = rdt / 0.78;
+      const rOnset = smoothstep(0, 0.04, rdt);
+      const rad = lerp(12, maxR * (ring === 0 ? 1.0 : 0.78), easeOutExpo(rt));
+      const baseA = Math.pow(1 - rt, 1.75) * rOnset * (ring === 0 ? 0.92 : 0.72) * intensity;
+      const col = T.vfxMode === 'cyber'
+        ? (ring === 0 ? '#00F0FF' : '#FF2A85')
+        : (ring === 0 ? primaryColor : secondaryColor);
+      const coreW = lerp(ring === 0 ? 6.5 : 4.2, 1.0, easeOutCubic(rt));
+      const ox = T.vfxMode === 'cyber' ? (ring === 0 ? -4 : 4) : 0;
+
+      c.strokeStyle = hexAlpha(col, baseA * 0.28);
+      c.lineWidth = coreW * 3.4;
+      c.beginPath(); c.arc(cx + ox, cy, rad, 0, Math.PI * 2); c.stroke();
+
+      c.strokeStyle = hexAlpha(col, baseA);
+      c.lineWidth = coreW;
+      c.beginPath(); c.arc(cx + ox, cy, rad, 0, Math.PI * 2); c.stroke();
+    }
+
+    // Cyber glitch horizontal slice bars
+    if (T.vfxMode === 'cyber' && dt < 0.52) {
+      const gt = dt / 0.52;
+      const rng = mulberry32(Math.floor(cx * 17 + cy * 31));
+      const ga = fadeIn * (1 - gt) * 0.85 * intensity;
+      for (let k = 0; k < 14; k++) {
+        const gx = cx + (rng() - 0.5) * maxR * (0.6 + gt * 0.8);
+        const gy = cy + (rng() - 0.5) * maxR * 0.8;
+        const gw = 18 + rng() * 64;
+        c.fillStyle = k % 3 === 0 ? hexAlpha('#00F0FF', ga) : (k % 3 === 1 ? hexAlpha('#FF2A85', ga) : hexAlpha('#FFE600', ga));
+        c.fillRect(gx, gy, gw, 2.5 + rng() * 3.0);
+      }
+    }
+
+    if (dt < 0.48) {
+      const rt = dt / 0.48;
+      const rayCount = 16;
+      c.lineCap = 'round';
+      for (let i = 0; i < rayCount; i++) {
+        const ang = (i / rayCount) * Math.PI * 2 + 0.17;
+        const lenMod = (i % 2 === 0 ? 1.0 : 0.62);
+        const r0 = lerp(16, maxR * 0.56 * lenMod, easeOutCubic(rt));
+        const r1 = lerp(42, maxR * 0.96 * lenMod, easeOutExpo(rt));
+        const a = fadeIn * Math.pow(1 - rt, 1.65) * 0.78 * intensity;
+        c.strokeStyle = hexAlpha(i % 2 === 0 ? primaryColor : '#FFFFFF', a);
+        c.lineWidth = (i % 2 === 0 ? 3.2 : 1.8) * (1 - rt * 0.55);
+        c.beginPath();
+        c.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+        c.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+        c.stroke();
+      }
+    }
+
+    c.lineCap = 'round';
+    for (let i = 0; i < burst.length; i++) {
+      const p = burst[i];
+      if (dt > p.life) continue;
+      const lt = dt / p.life;
+      const posAt = (tau) => {
+        const tClamped = Math.max(0, tau);
+        const k = (1 - Math.exp(-p.drag * tClamped)) / p.drag;
+        return [cx + p.vx * k, cy + p.vy * k + 0.5 * 420 * tClamped * tClamped];
+      };
+      const [px, py] = posAt(dt);
+      const [mx, my] = posAt(dt - 0.017);
+      const [tx, ty] = posAt(dt - 0.034);
+      const alpha = fadeIn * Math.pow(1 - lt, 1.55) * intensity;
+      const sz = p.size * (1 - lt * 0.52);
+
+      if (p.spark) {
+        c.strokeStyle = hexAlpha(p.color, alpha * 0.88);
+        c.lineWidth = Math.max(1.2, sz * 0.52);
+        c.beginPath();
+        c.moveTo(tx, ty);
+        c.quadraticCurveTo(mx, my, px, py);
+        c.stroke();
+        c.fillStyle = hexAlpha('#FFFFFF', alpha * 0.75);
+        c.beginPath(); c.arc(px, py, Math.max(1.0, sz * 0.28), 0, Math.PI * 2); c.fill();
+      } else {
+        c.fillStyle = hexAlpha(p.color, alpha);
+        c.beginPath(); c.arc(px, py, sz * 0.52, 0, Math.PI * 2); c.fill();
+      }
+    }
+    c.restore();
+  }
+
+  // Theme-adaptive Callout Badge (opaque plate, zero bleed, explicit holdDur/fadeDur)
+  function drawCritBadge(c, x, y, title, sub, accentHex, dt, align = 'center', tilt = -0.03, holdDur = 1.75, fadeDur = 0.35) {
+    if (dt < 0 || dt > holdDur + fadeDur) return;
+    const isQuiet = T.badgeStyle === 'quiet' || T.badgeStyle === 'editorial';
+    const enter = isQuiet ? easeOutCubic(dt / 0.28) : springOut(dt / 0.34, 13.0, 6.8);
+    const exit = dt > holdDur ? 1 - smoothstep(holdDur, holdDur + fadeDur, dt) : 1;
+    if (exit <= 0.01) return;
+
+    c.save();
+    const scale = isQuiet ? lerp(0.96, 1.0, enter) : lerp(0.55, 1.0, enter) * lerp(0.92, 1.0, exit);
+    const rot = (T.badgeStyle === 'quiet' || T.badgeStyle === 'editorial' || T.badgeStyle === 'terminal')
+      ? 0 : (T.badgeStyle === 'stamp' ? -0.042 : tilt * (1 - smoothstep(0.15, 0.5, dt) * 0.65));
+    c.translate(x, y - (1 - enter) * (isQuiet ? 8 : 18));
+    c.rotate(rot);
+    if (T.badgeStyle === 'cyber') c.transform(1, 0, -0.12, 1, 0, 0);
+    c.scale(scale, scale);
+    c.globalAlpha = clamp(dt / 0.08, 0, 1) * exit;
+
+    const titleFont = T.badgeStyle === 'quiet' || T.badgeStyle === 'editorial'
+      ? `800 22px ${FONT_CN}`
+      : (T.badgeStyle === 'terminal' ? `800 20px ${FONT_MA}` : (T.badgeStyle === 'stamp' ? `900 23px ${FONT_CN}` : `900 26px ${FONT_CN}`));
+    const subFont = T.badgeStyle === 'stamp' ? `700 15px ${FONT_CN}` : `700 16px ${FONT_CN}`;
+    c.font = titleFont;
+    const w1 = c.measureText(title).width;
+    c.font = subFont;
+    const w2 = sub ? c.measureText(sub).width : 0;
+    const bw = Math.max(w1, w2) + 52;
+    const bh = sub ? (T.badgeStyle === 'terminal' ? 78 : 80) : 52;
+    const bx = align === 'left' ? 0 : align === 'right' ? -bw : -bw / 2;
+    const by = -bh / 2;
+
+    if (T.badgeStyle === 'cyber') {
+      c.fillStyle = 'rgba(0, 240, 255, 0.85)'; c.fillRect(bx - 5, by - 4, bw, bh);
+      c.fillStyle = 'rgba(255, 42, 133, 0.88)'; c.fillRect(bx + 5, by + 4, bw, bh);
+      c.fillStyle = '#0A0418'; c.fillRect(bx, by, bw, bh);
+      c.strokeStyle = PAL.accent; c.lineWidth = 2.4; c.strokeRect(bx, by, bw, bh);
+      c.fillStyle = PAL.accent; c.fillRect(bx, by, 8, bh);
+    } else if (T.badgeStyle === 'stamp') {
+      c.fillStyle = T.badgeBg0; c.fillRect(bx, by, bw, bh);
+      c.strokeStyle = accentHex; c.lineWidth = 3.2; c.strokeRect(bx, by, bw, bh);
+      c.lineWidth = 1.1; c.strokeRect(bx + 5, by + 5, bw - 10, bh - 10);
+    } else if (T.badgeStyle === 'terminal') {
+      c.fillStyle = T.badgeBg0; c.fillRect(bx, by, bw, bh);
+      c.strokeStyle = PAL.accent; c.lineWidth = 2; c.strokeRect(bx, by, bw, bh);
+      c.fillStyle = PAL.accent; c.fillRect(bx, by, bw, 24);
+      c.fillStyle = '#000000'; c.font = `800 13px ${FONT_MA}`;
+      c.textAlign = 'left'; c.textBaseline = 'middle';
+      c.fillText('>> MARKET ALERT  [LIVE TELEMETRY]', bx + 12, by + 12);
+    } else if (T.badgeStyle === 'editorial') {
+      c.shadowColor = 'rgba(15, 23, 42, 0.12)'; c.shadowBlur = 18; c.shadowOffsetY = 5;
+      roundRectPath(c, bx, by, bw, bh, 10);
+      c.fillStyle = '#FFFFFF'; c.fill();
+      c.shadowBlur = 0; c.shadowOffsetY = 0;
+      c.strokeStyle = '#CBD5E1'; c.lineWidth = 1.4; c.stroke();
+      c.fillStyle = accentHex; c.fillRect(bx, by + 10, 5, bh - 20);
+    } else if (T.badgeStyle === 'quiet') {
+      roundRectPath(c, bx, by, bw, bh, 10);
+      c.fillStyle = T.badgeBg0; c.fill();
+      c.strokeStyle = hexAlpha(accentHex, 0.55); c.lineWidth = 1.4; c.stroke();
+      c.fillStyle = accentHex; roundRectPath(c, bx + 8, by + 12, 4, bh - 24, 2); c.fill();
+    } else {
+      // Original `dark-neon` metallic sheen badge
+      c.shadowColor = hexAlpha(accentHex, 0.72);
+      c.shadowBlur = 28;
+      const bgGrad = c.createLinearGradient(bx, by, bx + bw, by + bh);
+      bgGrad.addColorStop(0, T.badgeBg0);
+      bgGrad.addColorStop(1, T.badgeBg1);
+      roundRectPath(c, bx, by, bw, bh, 16);
+      c.fillStyle = bgGrad; c.fill();
+      c.shadowBlur = 0;
+      c.lineWidth = 2.4; c.strokeStyle = accentHex; c.stroke();
+
+      if (dt > 0.08 && dt < 0.75) {
+        c.save();
+        roundRectPath(c, bx, by, bw, bh, 16); c.clip();
+        const sw = invLerp(0.08, 0.75, dt);
+        const sx = lerp(bx - 80, bx + bw + 80, easeOutCubic(sw));
+        const sg = c.createLinearGradient(sx - 45, by, sx + 45, by + bh);
+        sg.addColorStop(0, 'rgba(255,255,255,0)');
+        sg.addColorStop(0.5, 'rgba(255,255,255,0.42)');
+        sg.addColorStop(1, 'rgba(255,255,255,0)');
+        c.fillStyle = sg; c.fillRect(bx, by, bw, bh);
+        c.restore();
+      }
+      roundRectPath(c, bx + 8, by + 10, 6, bh - 20, 3);
+      c.fillStyle = accentHex; c.fill();
+    }
+
+    // Text
+    c.textAlign = T.badgeStyle === 'stamp' ? 'center' : 'left';
+    c.textBaseline = 'middle';
+    const tx = T.badgeStyle === 'stamp' ? 0 : bx + 24;
+    const titleY = T.badgeStyle === 'terminal' ? by + 40 : (sub ? by + 28 : by + bh / 2);
+    const subY   = T.badgeStyle === 'terminal' ? by + 63 : by + 58;
+
+    c.fillStyle = T.badgeStyle === 'stamp' ? accentHex : T.badgeText;
+    c.font = titleFont;
+    c.fillText(title, tx, titleY);
+    if (sub) {
+      c.fillStyle = T.isLight ? T.sub : (T.badgeStyle === 'quiet' ? PAL.sub : accentHex);
+      c.font = subFont;
+      c.fillText(sub, tx, subY);
+    }
+    c.restore();
+  }
+
+  // Low-frequency C2 cinema camera recoil (scaled per theme; 0.0 for minimal-pro & research-white)
+  function getCameraShake(t) {
+    if (T.shakeScale <= 0.001) return { sx: 0, sy: 0, rot: 0, flash: 0, zoomPunch: 0 };
+    const hits = [
+      { t0: T_CRIT1,  amp: 9.5, dur: 0.56, rot: 0.0045, dirX:  0.45, dirY: -0.90, zoom: 0.024 },
+      { t0: T_DOUBLE, amp: 4.0, dur: 0.36, rot: 0.0020, dirX:  0.20, dirY: -0.50, zoom: 0.010 },
+      { t0: T_CRIT2,  amp: 7.0, dur: 0.48, rot: 0.0032, dirX:  0.40, dirY: -0.80, zoom: 0.018 },
+      { t0: T_CRIT3,  amp: 9.0, dur: 0.54, rot: 0.0042, dirX: -0.25, dirY:  0.95, zoom: 0.022 },
+      { t0: T_FINALE, amp: 8.0, dur: 0.58, rot: 0.0035, dirX:  0.30, dirY: -0.75, zoom: 0.019 }
+    ];
+    let sx = 0, sy = 0, rot = 0, flash = 0, zoomPunch = 0;
+    const sc = T.shakeScale;
+    for (const h of hits) {
+      const dt = t - h.t0;
+      if (dt > 0 && dt < h.dur) {
+        const env = (1 - Math.exp(-dt * 42)) * Math.exp(-dt * 6.8);
+        const wave = Math.sin(dt * 26.0);
+        const kick = Math.sin(dt * 15.5) * 0.65;
+        sx += (h.dirX * kick + 0.45 * wave) * h.amp * env * sc;
+        sy += (h.dirY * kick + 0.45 * Math.sin(dt * 29.0 + 0.7)) * h.amp * env * sc;
+        rot += Math.sin(dt * 22.0) * h.rot * env * sc;
+        const pulse = smoothImpulse(dt, 0.045, 0.24);
+        flash = Math.max(flash, pulse * (h.amp / 9.5) * sc);
+        zoomPunch += smoothImpulse(dt, 0.055, 0.32) * h.zoom * sc;
+      }
+    }
+    return { sx, sy, rot, flash, zoomPunch };
+  }
+
+  // =========================================================================
+  // MAIN SCENE RENDERER
+  // =========================================================================
+  function drawScene(c, t) {
+    const audio = getAudioAtTime(t);
+    const shake = getCameraShake(t);
+    const morphT = smoothstep(T_MORPH_START, T_MORPH_END, t);
+    const cardIntro = T.shakeScale === 0 ? easeOutCubic(t / 0.45) : springOut(t / 0.58, 8.8, 6.8);
+    const isGreenMood = t > 10.8 && t < 12.6;
+
+    // 1. Background stage per theme
+    if (THEME_ID === 'vintage-newspaper' && paperCache) {
+      c.drawImage(paperCache, 0, 0);
+    } else if (THEME_ID === 'cyber-glitch') {
+      const bg = c.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#070212'); bg.addColorStop(0.55, '#0D0520'); bg.addColorStop(1, '#1A062E');
+      c.fillStyle = bg; c.fillRect(0, 0, W, H);
+      // Perspective neon horizon grid
+      c.save();
+      c.strokeStyle = 'rgba(255, 42, 133, 0.16)'; c.lineWidth = 1;
+      for (let y = 760; y <= H; y += 26) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
+      for (let x = -300; x <= W + 300; x += 90) { c.beginPath(); c.moveTo(W/2 + (x-W/2)*0.2, 760); c.lineTo(x, H); c.stroke(); }
+      c.restore();
+    } else {
+      c.fillStyle = PAL.bgDeep;
+      c.fillRect(0, 0, W, H);
+    }
+
+    if (THEME_ID === 'dark-neon') {
+      const bgGlow = c.createRadialGradient(W * 0.52, H * 0.44, 60, W * 0.52, H * 0.44, 640);
+      const moodHex = isGreenMood ? PAL.down : (t >= T_CRIT1 && t < T_MORPH_START ? PAL.up : PAL.accent);
+      bgGlow.addColorStop(0, hexAlpha(moodHex, 0.07 + audio.bass * 0.10 + shake.flash * 0.08));
+      bgGlow.addColorStop(0.55, 'rgba(26, 44, 88, 0.16)');
+      bgGlow.addColorStop(1, 'rgba(7, 10, 19, 0)');
+      c.fillStyle = bgGlow; c.fillRect(0, 0, W, H);
+      c.fillStyle = 'rgba(130, 165, 255, 0.06)';
+      for (let gx = 24; gx < W; gx += 36) for (let gy = 24; gy < H; gy += 36) c.fillRect(gx, gy, 1.5, 1.5);
+    }
+
+    // 2. Camera transform
+    c.save();
+    let camZoom = lerp(T.shakeScale === 0 ? 0.99 : 0.955, 1.0, cardIntro);
+    const prePush = smoothstep(1.5, T_CRIT1, t) * (1 - smoothstep(T_CRIT1, T_CRIT1 + 0.55, t));
+    camZoom += (prePush * 0.016 + audio.bass * 0.0035) * T.shakeScale + shake.zoomPunch;
+
+    c.translate(W / 2 + shake.sx, H / 2 + shake.sy);
+    c.rotate(shake.rot);
+    c.scale(camZoom, camZoom);
+    c.translate(-W / 2, -H / 2);
+
+    // 3. Main Terminal / Sheet Card
+    c.save();
+    if (THEME_ID === 'cyber-glitch') {
+      chamferPath(c, CARD.x, CARD.y, CARD.w, CARD.h, 24);
+    } else {
+      roundRectPath(c, CARD.x, CARD.y, CARD.w, CARD.h, CARD.r);
+    }
+
+    if (THEME_ID !== 'vintage-newspaper') {
+      const cardBg = c.createLinearGradient(CARD.x, CARD.y, CARD.x, CARD.y + CARD.h);
+      cardBg.addColorStop(0, T.cardTop);
+      cardBg.addColorStop(0.5, T.cardMid);
+      cardBg.addColorStop(1, T.cardBot);
+      c.fillStyle = cardBg;
+      if (THEME_ID === 'dark-neon') { c.shadowColor = 'rgba(0,0,0,0.65)'; c.shadowBlur = 46; }
+      else if (THEME_ID === 'research-white') { c.shadowColor = 'rgba(15,23,42,0.08)'; c.shadowBlur = 28; c.shadowOffsetY = 6; }
+      c.fill();
+      c.shadowBlur = 0; c.shadowOffsetY = 0;
+    }
+
+    // Card border per theme
+    if (THEME_ID === 'vintage-newspaper') {
+      c.strokeStyle = '#1F1A17'; c.lineWidth = 3.2; c.strokeRect(32, 32, W - 64, H - 64);
+      c.lineWidth = 1.2; c.strokeRect(40, 40, W - 80, H - 80);
+    } else if (THEME_ID === 'dark-neon') {
+      const borderAlpha = 0.18 + audio.bass * 0.22 + shake.flash * 0.55;
+      c.lineWidth = 2;
+      c.strokeStyle = shake.flash > 0.1
+        ? hexAlpha(isGreenMood ? PAL.down : PAL.accent, borderAlpha)
+        : `rgba(145, 180, 255, ${borderAlpha.toFixed(3)})`;
+      c.stroke();
+    } else {
+      c.lineWidth = THEME_ID === 'cyber-glitch' ? 2.0 : 1.4;
+      c.strokeStyle = T.cardBorder;
+      c.stroke();
+    }
+
+    c.clip();
+
+    // Top theme accent bar
+    if (THEME_ID === 'dark-neon') {
+      const topBarG = c.createLinearGradient(CARD.x, CARD.y, CARD.x + CARD.w, CARD.y);
+      topBarG.addColorStop(0, 'rgba(255,194,61,0)');
+      topBarG.addColorStop(0.28, hexAlpha(PAL.up, 0.65));
+      topBarG.addColorStop(0.52, hexAlpha(PAL.accent, 0.95));
+      topBarG.addColorStop(0.78, hexAlpha(PAL.down, 0.65));
+      topBarG.addColorStop(1, 'rgba(20,192,122,0)');
+      c.fillStyle = topBarG; c.fillRect(CARD.x, CARD.y, CARD.w, 4);
+      drawCornerBrackets(c, CARD.x + 18, CARD.y + 18, CARD.w - 36, CARD.h - 36, 18, hexAlpha(PAL.accent, 0.4 + audio.bass * 0.35));
+    } else if (THEME_ID === 'research-white') {
+      c.fillStyle = T.topBarColor; c.fillRect(CARD.x, CARD.y, CARD.w, 6);
+    } else if (THEME_ID === 'bloomberg-amber') {
+      c.fillStyle = '#181A1F'; c.fillRect(CARD.x, CARD.y, CARD.w, 34);
+      c.fillStyle = '#FF9900'; c.fillRect(CARD.x + 14, CARD.y + 5, 220, 24);
+      c.fillStyle = '#000000'; c.font = `700 14px ${FONT_TERM}`;
+      c.textAlign = 'left'; c.textBaseline = 'middle';
+      c.fillText(META.bbgCmd, CARD.x + 24, CARD.y + 17);
+      c.fillStyle = '#00BFFF';
+      c.fillText('<GO>  PRICE & INTRADAY TELEMETRY', CARD.x + 248, CARD.y + 17);
+      c.fillStyle = '#FF9900'; c.textAlign = 'right';
+      c.fillText('LIVE TERMINAL', CARD.x + CARD.w - 18, CARD.y + 17);
+    }
+
+    // C1 Continuous-Velocity Hermite Intraday Progress
+    let intraProgress = 0;
+    if (t <= T_INTRA_START) {
+      intraProgress = 0;
+    } else if (t <= T_INTRA_HIGH) {
+      const s = invLerp(T_INTRA_START, T_INTRA_HIGH, t);
+      intraProgress = hermite(s, 0.0, 0.28, 0.14, 0.24);
+    } else if (t <= T_CRIT3) {
+      const s = invLerp(T_INTRA_HIGH, T_CRIT3, t);
+      intraProgress = hermite(s, 0.28, 0.65, 0.27, 0.36);
+    } else if (t <= T_FINALE) {
+      const s = invLerp(T_CRIT3, T_FINALE, t);
+      intraProgress = hermite(s, 0.65, 1.0, 0.25, 0.05);
+    } else {
+      intraProgress = 1.0;
+    }
+    intraProgress = clamp(intraProgress, 0, 1);
+    const intraFloatIdx = intraProgress * INTRA_N;
+    const intraIdx = Math.min(INTRA_N, Math.floor(intraFloatIdx));
+    const intraNext = Math.min(INTRA_N, intraIdx + 1);
+    const intraFrac = intraFloatIdx - intraIdx;
+    const liveIntraPrice = lerp(INTRA[intraIdx].p, INTRA[intraNext].p, intraFrac);
+
+    let dispPrice = 3476.88, dispPct = 0.01, dispVol = 1.39;
+    let dispSub = '11/25回调 -2.03%  ·  11/26 缩量十字星止跌';
+    let phaseLabel = '日K结构 · 缩量蓄势';
+    let phaseColor = PAL.cyan;
+
+    if (morphT < 0.5) {
+      if (t < T_CRIT1) {
+        const idx = Math.min(10, Math.floor(invLerp(0.25, 2.2, t) * 11));
+        const d = DAILY[idx];
+        dispPrice = d.c; dispPct = d.pct; dispVol = d.v;
+      } else if (t < T_CRIT2) {
+        const k = easeOutExpo(invLerp(T_CRIT1, T_CRIT1 + 0.42, t));
+        dispPrice = lerp(3476.88, 3606.49, k);
+        dispPct = lerp(0.01, 3.73, k);
+        dispVol = lerp(1.39, 2.18, k);
+        dispSub = '11/27 放量长阳重返 3600 · 两市重破 2 万亿';
+        phaseLabel = '⚡ 一阳穿三线 · 放量暴击';
+        phaseColor = PAL.up;
+      } else if (t < T_TODAY_K) {
+        const k = easeOutExpo(invLerp(T_CRIT2, T_CRIT2 + 0.38, t));
+        dispPrice = lerp(3606.49, 3674.49, k);
+        dispPct = lerp(3.73, 1.89, k);
+        dispVol = lerp(2.18, 2.26, k);
+        dispSub = '11/30 连阳加速上攻 · 两市成交 2.26 万亿';
+        phaseLabel = '⚡ 连阳加速 · COMBO ×2';
+        phaseColor = PAL.accent;
+      } else {
+        const k = easeOutExpo(invLerp(T_TODAY_K, T_TODAY_K + 0.42, t));
+        dispPrice = lerp(3674.49, 3653.22, k);
+        dispPct = lerp(1.89, -0.58, k);
+        dispVol = lerp(2.26, 1.90, k);
+        dispSub = '12/01 低开震荡守 3640 · 切入今日实盘分时 →';
+        phaseLabel = '锁定今日 · 2026.12.01';
+        phaseColor = PAL.accent;
+      }
+    } else {
+      dispPrice = liveIntraPrice;
+      dispPct = ((dispPrice - PREV_CLOSE) / PREV_CLOSE) * 100;
+      dispVol = lerp(0.28, 1.90, intraProgress);
+      dispSub = '开 3644.20   高 3667.18   低 3640.41   昨收 3674.49';
+      if (t < T_INTRA_HIGH + 0.6) {
+        phaseLabel = '12.01 分时 · 低开反攻'; phaseColor = PAL.accent;
+      } else if (t < T_CRIT3 + 0.9) {
+        phaseLabel = '⚡ 午后下探 · 3640 铁底承接'; phaseColor = PAL.down;
+      } else {
+        phaseLabel = '★ 尾盘护盘 · 12.01 实盘收官'; phaseColor = PAL.accent;
+      }
+    }
+
+    drawHeader(c, dispPrice, dispPct, dispSub, phaseLabel, phaseColor, t, audio);
+
+    // Zero-Ghosting Scanline Morph Wipe
+    const wipeX = lerp(CHART.x - 10, CHART.x + CHART.w + 95, easeInOutCubic(invLerp(T_MORPH_START, T_MORPH_END, t)));
+    if (morphT < 0.995) {
+      c.save();
+      if (morphT > 0.001) {
+        c.beginPath();
+        c.rect(wipeX, CHART.y - 20, W - wipeX, (VOL.y + VOL.h) - CHART.y + 40);
+        c.clip();
+      }
+      c.globalAlpha = 1 - smoothstep(0.55, 1.0, morphT);
+      drawDailyChart(c, t, audio);
+      c.restore();
+    }
+
+    if (morphT > 0.005) {
+      c.save();
+      if (morphT < 0.999) {
+        c.beginPath();
+        c.rect(CARD.x, CHART.y - 20, Math.max(0, wipeX - CARD.x), (VOL.y + VOL.h) - CHART.y + 40);
+        c.clip();
+      }
+      c.globalAlpha = smoothstep(0.0, 0.35, morphT);
+      drawIntradayChart(c, t, intraProgress, intraFloatIdx, audio);
+      c.restore();
+    }
+
+    // Scanline wipe beam
+    if (t >= T_MORPH_START && t <= T_MORPH_END + 0.10) {
+      const sw = invLerp(T_MORPH_START, T_MORPH_END + 0.10, t);
+      const sx = lerp(CHART.x - 30, CHART.x + CHART.w + 95, easeInOutCubic(sw));
+      c.save();
+      if (!T.isLight) c.globalCompositeOperation = 'lighter';
+      const sg = c.createLinearGradient(sx - 72, 0, sx + 18, 0);
+      sg.addColorStop(0, hexAlpha(PAL.accent, 0));
+      sg.addColorStop(0.75, hexAlpha(PAL.accent, T.isLight ? 0.18 : 0.28));
+      sg.addColorStop(0.95, T.isLight ? hexAlpha(PAL.accent, 0.72) : 'rgba(255,255,255,0.85)');
+      sg.addColorStop(1, hexAlpha(PAL.cyan, 0));
+      c.fillStyle = sg;
+      c.fillRect(sx - 72, CHART.y - 12, 90, (VOL.y + VOL.h) - CHART.y + 24);
+      c.restore();
+    }
+
+    drawFooter(c, t, dispVol, audio);
+    drawGlobalCrits(c, t);
+
+    // Finale sweep (dark-neon & cyber-glitch only)
+    if ((THEME_ID === 'dark-neon' || THEME_ID === 'cyber-glitch') && t >= T_FINALE && t < T_FINALE + 0.95) {
+      const st = invLerp(T_FINALE, T_FINALE + 0.95, t);
+      const sx = lerp(CARD.x - 240, CARD.x + CARD.w + 240, easeOutCubic(st));
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      const g = c.createLinearGradient(sx - 120, CARD.y, sx + 120, CARD.y + CARD.h);
+      g.addColorStop(0, 'rgba(255, 220, 120, 0)');
+      g.addColorStop(0.5, `rgba(255, 225, 140, ${(0.28 * (1 - st)).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(255, 220, 120, 0)');
+      c.fillStyle = g; c.fillRect(CARD.x, CARD.y, CARD.w, CARD.h);
+      c.restore();
+    }
+
+    if (!T.isLight && shake.flash > 0.02 && THEME_ID !== 'minimal-pro') {
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.fillStyle = hexAlpha(isGreenMood ? PAL.down : PAL.accent, shake.flash * 0.13);
+      c.fillRect(CARD.x, CARD.y, CARD.w, CARD.h);
+      c.restore();
+    }
+
+    c.restore(); // card clip
+    c.restore(); // camera transform
+
+    if (THEME_ID === 'cyber-glitch' && scanlineCache) {
+      c.drawImage(scanlineCache, 0, 0);
+    } else if (THEME_ID === 'dark-neon') {
+      const vig = c.createRadialGradient(W / 2, H / 2, W * 0.36, W / 2, H / 2, W * 0.72);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(2,4,10,0.42)');
+      c.fillStyle = vig; c.fillRect(0, 0, W, H);
+    }
+  }
+
+  // =========================================================================
+  // HEADER RENDERER (Adapts cleanly to all 6 themes)
+  // =========================================================================
+  function drawHeader(c, price, pct, subText, phaseLabel, phaseColor, t, audio) {
+    const x0 = 84, rightX = 996;
+    const y0 = THEME_ID === 'bloomberg-amber' ? 92 : (THEME_ID === 'vintage-newspaper' ? 58 : 78);
+
+    if (THEME_ID === 'vintage-newspaper') {
+      c.textAlign = 'center'; c.textBaseline = 'top';
+      c.fillStyle = PAL.text; c.font = `900 30px ${FONT_SERIF}`;
+      c.fillText(META.newsMasthead, W / 2, y0);
+      c.fillRect(x0, y0 + 40, rightX - x0, 2);
+      c.fillRect(x0, y0 + 62, rightX - x0, 1);
+      c.font = `700 12px ${FONT_SERIF}`; c.fillStyle = PAL.sub;
+      c.textAlign = 'left'; c.fillText(META.codePill, x0, y0 + 45);
+      c.textAlign = 'center'; c.fillText(META.newsDate, W / 2, y0 + 45);
+      c.textAlign = 'right'; c.fillText(phaseLabel, rightX, y0 + 45);
+
+      c.textAlign = 'left'; c.fillStyle = PAL.text; c.font = `900 38px ${FONT_SERIF}`;
+      c.fillText(META.nameCN, x0, y0 + 72);
+      c.fillStyle = PAL.sub; c.font = `600 16px ${FONT_SERIF}`;
+      c.fillText(subText, x0, y0 + 122);
+
+      const isUp = pct >= 0, pColor = isUp ? PAL.up : PAL.down;
+      c.textAlign = 'right'; c.fillStyle = pColor; c.font = `900 46px ${FONT_SERIF}`;
+      c.fillText(price.toFixed(2), rightX, y0 + 70);
+      c.font = `700 18px ${FONT_SERIF}`;
+      c.fillText(`${isUp ? '+' : ''}${pct.toFixed(2)}%`, rightX, y0 + 122);
+      c.fillStyle = PAL.text; c.fillRect(x0, 224, rightX - x0, 1.5);
+      return;
+    }
+
+    // Top-left ticker badge
+    if (THEME_ID === 'research-white') {
+      c.fillStyle = PAL.accent; c.font = `700 13px ${FONT_MA}`;
+      c.textAlign = 'left'; c.textBaseline = 'top';
+      c.fillText(`${META.eyebrow}  ·  ${META.codePill}`, x0, y0);
+    } else if (THEME_ID === 'minimal-pro') {
+      c.fillStyle = PAL.sub; c.font = `600 14px ${FONT_MA}`;
+      c.textAlign = 'left'; c.textBaseline = 'top';
+      c.fillText(`${META.codePill}  |  ${phaseLabel}`, x0, y0);
+    } else {
+      roundRectPath(c, x0, y0, 146, 28, THEME_ID === 'cyber-glitch' || THEME_ID === 'bloomberg-amber' ? 0 : 8);
+      c.fillStyle = THEME_ID === 'cyber-glitch' ? PAL.accent : hexAlpha(PAL.accent, 0.14);
+      c.fill();
+      if (THEME_ID !== 'cyber-glitch') {
+        c.lineWidth = 1.2; c.strokeStyle = hexAlpha(PAL.accent, 0.55); c.stroke();
+      }
+      c.fillStyle = THEME_ID === 'cyber-glitch' ? '#070212' : PAL.accent;
+      c.font = `800 14px ${FONT_MA}`;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(META.codePill, x0 + 73, y0 + 15);
+
+      c.font = `700 14px ${FONT_CN}`;
+      const plW = c.measureText(phaseLabel).width + 32;
+      roundRectPath(c, x0 + 158, y0, plW, 28, THEME_ID === 'cyber-glitch' || THEME_ID === 'bloomberg-amber' ? 0 : 8);
+      c.fillStyle = hexAlpha(phaseColor, 0.16); c.fill();
+      c.strokeStyle = hexAlpha(phaseColor, 0.55); c.stroke();
+      const pulse = 0.55 + 0.45 * Math.sin(t * 10);
+      c.fillStyle = hexAlpha(phaseColor, pulse);
+      c.beginPath(); c.arc(x0 + 172, y0 + 14, 4, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#FFFFFF'; c.textAlign = 'left';
+      c.fillText(phaseLabel, x0 + 184, y0 + 15);
+    }
+
+    // Main title (RGB-split for cyber-glitch)
+    const titleY = THEME_ID === 'research-white' || THEME_ID === 'minimal-pro' ? y0 + 28 : y0 + 40;
+    c.textAlign = 'left'; c.textBaseline = 'top';
+    c.font = `900 44px ${FONT_CN}`;
+    if (THEME_ID === 'cyber-glitch') {
+      c.fillStyle = 'rgba(0, 240, 255, 0.85)'; c.fillText(META.nameCN, x0 - 3, titleY - 1);
+      c.fillStyle = 'rgba(255, 42, 133, 0.85)'; c.fillText(META.nameCN, x0 + 3, titleY + 1);
+    }
+    c.fillStyle = THEME_ID === 'bloomberg-amber' ? PAL.accent : PAL.text;
+    c.fillText(META.nameCN, x0, titleY);
+
+    c.fillStyle = PAL.sub;
+    c.font = `600 17px ${FONT_CN}`;
+    c.fillText(subText, x0, titleY + 56);
+
+    // Right: animated tabular price & pct pill
+    const isUp = pct >= 0;
+    const pColor = isUp ? PAL.up : PAL.down;
+    c.save();
+    c.textAlign = 'right'; c.textBaseline = 'top';
+    c.font = `800 56px ${FONT_MA}`;
+    if (THEME_ID === 'cyber-glitch') {
+      c.fillStyle = 'rgba(0, 240, 255, 0.85)'; c.fillText(price.toFixed(2), rightX - 3, y0 + 15);
+      c.fillStyle = 'rgba(255, 42, 133, 0.85)'; c.fillText(price.toFixed(2), rightX + 3, y0 + 17);
+    }
+    if (T.useGlow) {
+      c.shadowColor = hexAlpha(pColor, 0.35 + audio.bass * 0.25);
+      c.shadowBlur = 20;
+    }
+    c.fillStyle = pColor;
+    c.fillText(price.toFixed(2), rightX, y0 + 16);
+    c.shadowBlur = 0;
+
+    const pctStr = `${isUp ? '+' : ''}${pct.toFixed(2)}%`;
+    c.font = `800 21px ${FONT_MA}`;
+    const pctW = c.measureText(pctStr).width + 28;
+    roundRectPath(c, rightX - pctW, y0 + 82, pctW, 34, THEME_ID === 'bloomberg-amber' || THEME_ID === 'cyber-glitch' ? 0 : 8);
+    c.fillStyle = hexAlpha(pColor, T.isLight ? 0.10 : 0.16); c.fill();
+    c.lineWidth = 1.4; c.strokeStyle = hexAlpha(pColor, 0.62); c.stroke();
+    c.fillStyle = pColor; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(pctStr, rightX - pctW / 2, y0 + 100);
+    c.restore();
+
+    // Header divider
+    c.fillStyle = T.gridMajor;
+    c.fillRect(x0, 224, rightX - x0, 1.5);
+  }
+
+  // =========================================================================
+  // DAILY K-LINE CHART
+  // =========================================================================
+  const D_MIN = 3440, D_MAX = 3705;
+  function dailyX(i) {
+    const pad = 28;
+    const step = (CHART.w - pad * 2) / (DAILY.length - 1);
+    return CHART.x + pad + i * step;
+  }
+  function dailyY(price) {
+    return CHART.y + CHART.h - ((price - D_MIN) / (D_MAX - D_MIN)) * CHART.h;
+  }
+
+  function drawDailyChart(c, t, audio) {
+    const levels = [3450, 3500, 3550, 3600, 3650, 3700];
+    c.save();
+
+    // Subtle S/R zone on minimal-pro & research-white
+    if (THEME_ID === 'minimal-pro' || THEME_ID === 'research-white') {
+      c.fillStyle = hexAlpha(PAL.down, 0.06);
+      c.fillRect(CHART.x, dailyY(3646), CHART.w, dailyY(3634) - dailyY(3646));
+    }
+
+    for (const lv of levels) {
+      const y = dailyY(lv);
+      const isKey = lv === META.keyLevel;
+      c.strokeStyle = isKey ? hexAlpha(PAL.accent, 0.45) : PAL.grid;
+      c.lineWidth = isKey ? 1.4 : 1;
+      c.setLineDash(isKey ? [8, 6] : (THEME_ID === 'bloomberg-amber' || THEME_ID === 'vintage-newspaper' ? [2, 4] : []));
+      c.beginPath(); c.moveTo(CHART.x, y); c.lineTo(CHART.x + CHART.w, y); c.stroke();
+      c.setLineDash([]);
+
+      c.fillStyle = isKey ? PAL.accent : PAL.dim;
+      c.font = `700 14px ${FONT_MA}`;
+      c.textAlign = 'left'; c.textBaseline = 'middle';
+      c.fillText(lv.toFixed(0), CHART.x + CHART.w + 14, y);
+      if (isKey) {
+        c.font = `700 13px ${FONT_CN}`;
+        c.fillStyle = hexAlpha(PAL.accent, 0.85);
+        c.fillText(META.keyLevelLabel, CHART.x + 6, y - 12);
+      }
+    }
+    c.restore();
+
+    function candleReveal(i) {
+      if (i <= 10) return springOut((t - (0.18 + i * 0.145)) / 0.42, 10.5, 6.2);
+      if (i === 11) return springOut((t - T_CRIT1) / 0.46, 13.5, 5.8);
+      if (i === 12) return springOut((t - T_CRIT2) / 0.44, 12.5, 6.0);
+      return springOut((t - T_TODAY_K) / 0.46, 11.5, 6.4);
+    }
+
+    const maCount = t < T_CRIT1 ? clamp(invLerp(0.35, 2.25, t) * 10.2, 0, 10)
+      : t < T_CRIT2 ? lerp(10, 11, easeOutExpo(invLerp(T_CRIT1, T_CRIT1 + 0.55, t)))
+      : t < T_TODAY_K ? lerp(11, 12, easeOutExpo(invLerp(T_CRIT2, T_CRIT2 + 0.5, t)))
+      : lerp(12, 13, easeOutExpo(invLerp(T_TODAY_K, T_TODAY_K + 0.45, t)));
+
+    drawMASpline(c, MA20, maCount, PAL.purple, 2.0);
+    drawMASpline(c, MA10, maCount, PAL.cyan, 2.2);
+    drawMASpline(c, MA5,  maCount, PAL.ma5, 2.5);
+    drawMALegend(c, CHART.x + 6, CHART.y + 8);
+
+    // Charging ring (dark-neon & cyber-glitch)
+    if (T.useGlow && t > 1.75 && t < T_CRIT1 + 0.15) {
+      const cx = dailyX(10), cy = dailyY(DAILY[10].c);
+      const u = invLerp(1.75, T_CRIT1, t);
+      const rad = lerp(52, 12, easeInOutCubic(u));
+      c.save();
+      c.globalCompositeOperation = 'lighter';
+      c.strokeStyle = hexAlpha(PAL.accent, 0.25 + u * 0.65); c.lineWidth = 2.5;
+      c.beginPath(); c.arc(cx, cy, rad, 0, Math.PI * 2); c.stroke();
+      c.restore();
+    }
+
+    // Breakout vertical highlight
+    if (THEME_ID !== 'minimal-pro' && t >= T_CRIT1 && t < T_MORPH_START + 0.3) {
+      const cx = dailyX(11);
+      const a = easeOutExpo(invLerp(T_CRIT1, T_CRIT1 + 0.2, t)) * (T.isLight ? 0.08 : (0.24 + audio.bass * 0.18));
+      const lg = c.createLinearGradient(cx, CHART.y, cx, VOL.y + VOL.h);
+      lg.addColorStop(0, hexAlpha(PAL.accent, a * 0.9));
+      lg.addColorStop(0.5, hexAlpha(PAL.up, a * 0.55));
+      lg.addColorStop(1, 'rgba(255,59,59,0)');
+      c.fillStyle = lg; c.fillRect(cx - 24, CHART.y, 48, (VOL.y + VOL.h) - CHART.y);
+    }
+
+    const barW = 28;
+    for (let i = 0; i < DAILY.length; i++) {
+      const rev = candleReveal(i);
+      if (rev <= 0.005) continue;
+      const d = DAILY[i];
+      const cx = dailyX(i);
+      const isUp = d.c >= d.o;
+      const col = (d.today && THEME_ID === 'dark-neon') ? PAL.accent : (isUp ? PAL.up : PAL.down);
+
+      const yOpen = dailyY(d.o);
+      const yClose = lerp(yOpen, dailyY(d.c), rev);
+      const yHigh = lerp(yOpen, dailyY(d.h), clamp(rev, 0, 1.08));
+      const yLow = lerp(yOpen, dailyY(d.l), clamp(rev, 0, 1.08));
+      const topY = Math.min(yOpen, yClose);
+      const bodyH = Math.max(4, Math.abs(yClose - yOpen));
+
+      c.save();
+      if (THEME_ID === 'cyber-glitch' && d.crit === 1) {
+        c.fillStyle = 'rgba(0, 240, 255, 0.38)'; c.fillRect(cx - barW/2 - 8, topY - 3, barW, bodyH);
+        c.fillStyle = 'rgba(255, 230, 0, 0.34)'; c.fillRect(cx - barW/2 + 8, topY + 3, barW, bodyH);
+      }
+      if (T.useGlow && (d.crit || d.today)) {
+        c.save();
+        c.globalCompositeOperation = 'lighter';
+        c.fillStyle = hexAlpha(col, d.crit === 1 ? 0.22 : 0.16);
+        roundRectPath(c, cx - barW/2 - 8, topY - 8, barW + 16, bodyH + 16, T.candleRadius + 6);
+        c.fill();
+        c.restore();
+      }
+
+      c.strokeStyle = THEME_ID === 'vintage-newspaper' ? '#1F1A17' : col;
+      c.lineWidth = d.crit ? 3.2 : 2.2;
+      c.lineCap = 'round';
+      c.beginPath(); c.moveTo(cx, yHigh); c.lineTo(cx, yLow); c.stroke();
+
+      const bg = c.createLinearGradient(cx - barW/2, topY, cx + barW/2, topY + bodyH);
+      if (d.today && THEME_ID === 'dark-neon') { bg.addColorStop(0, '#FFD86B'); bg.addColorStop(1, '#FF6B4A'); }
+      else if (isUp) { bg.addColorStop(0, T.upTop); bg.addColorStop(1, T.upBot); }
+      else { bg.addColorStop(0, T.downTop); bg.addColorStop(1, T.downBot); }
+      roundRectPath(c, cx - barW/2, topY, barW, bodyH, T.candleRadius);
+      c.fillStyle = bg; c.fill();
+
+      if (THEME_ID === 'dark-neon') {
+        c.fillStyle = 'rgba(255,255,255,0.28)';
+        roundRectPath(c, cx - barW/2 + 3, topY + 2, 4, Math.max(2, bodyH - 4), 2); c.fill();
+      }
+      if (THEME_ID === 'vintage-newspaper') {
+        c.strokeStyle = '#1F1A17'; c.lineWidth = d.crit || d.today ? 2.2 : 1.1; c.stroke();
+      } else if (d.crit === 1 || d.today) {
+        c.strokeStyle = d.today ? (T.isLight ? PAL.accent : '#FFFFFF') : PAL.accent;
+        c.lineWidth = 2.0; c.stroke();
+      }
+      c.restore();
+
+      if (i === 0 || i === 4 || i === 9 || i === 11 || i === 12 || i === 13) {
+        c.fillStyle = d.today ? PAL.accent : (d.crit ? PAL.text : PAL.dim);
+        c.font = `${d.today || d.crit ? 800 : 600} 14px ${FONT_MA}`;
+        c.textAlign = 'center'; c.textBaseline = 'top';
+        c.fillText(d.d, cx, CHART.y + CHART.h + 10);
+      }
+    }
+
+    // Target lock reticle on today's candle
+    if (t >= T_TODAY_K + 0.15 && t <= T_MORPH_START + 0.2) {
+      const cx = dailyX(13), cy = dailyY(DAILY[13].c);
+      const lt = easeOutExpo(invLerp(T_TODAY_K + 0.15, T_TODAY_K + 0.7, t));
+      const box = lerp(92, 54, lt);
+      c.save();
+      drawCornerBrackets(c, cx - box/2, cy - box * 0.72, box, box * 1.44, 13, PAL.accent);
+      const lbl = `透视 ${META.dateShort} 分时 ▶`;
+      c.font = `800 15px ${FONT_CN}`;
+      const lw = c.measureText(lbl).width + 22;
+      roundRectPath(c, cx - box/2 - lw - 12, cy - 15, lw, 30, 6);
+      c.fillStyle = T.pinBg; c.fill();
+      c.strokeStyle = PAL.accent; c.lineWidth = 1.4; c.stroke();
+      c.fillStyle = PAL.accent; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(lbl, cx - box/2 - lw/2 - 12, cy + 1);
+      c.restore();
+    }
+
+    drawDailyVolume(c, t, candleReveal, audio);
+  }
+
+  function drawMASpline(c, arr, floatCount, color, width) {
+    if (floatCount < 0.2) return;
+    const maxI = Math.min(arr.length - 1, Math.floor(floatCount));
+    const frac = floatCount - maxI;
+    const pts = [];
+    for (let i = 0; i <= maxI; i++) pts.push({ x: dailyX(i), y: dailyY(arr[i]) });
+    if (maxI < arr.length - 1 && frac > 0.001) {
+      pts.push({ x: lerp(dailyX(maxI), dailyX(maxI + 1), frac), y: lerp(dailyY(arr[maxI]), dailyY(arr[maxI + 1]), frac) });
+    }
+    if (pts.length < 2) return;
+    c.save();
+    c.strokeStyle = color; c.lineWidth = width; c.lineCap = 'round'; c.lineJoin = 'round';
+    if (T.useGlow) { c.shadowColor = hexAlpha(color, 0.55); c.shadowBlur = 10; }
+    c.beginPath(); c.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length - 1; i++) {
+      c.quadraticCurveTo(pts[i].x, pts[i].y, (pts[i].x + pts[i+1].x)/2, (pts[i].y + pts[i+1].y)/2);
+    }
+    c.lineTo(pts[pts.length - 1].x, pts[pts.length - 1].y);
+    c.stroke();
+    c.restore();
+  }
+
+  function drawMALegend(c, x, y) {
+    const items = [{ label: 'MA5', col: PAL.ma5 }, { label: 'MA10', col: PAL.cyan }, { label: 'MA20', col: PAL.purple }];
+    let cx = x;
+    c.save();
+    c.font = `700 14px ${FONT_MA}`; c.textBaseline = 'middle'; c.textAlign = 'left';
+    for (const it of items) {
+      c.fillStyle = it.col; roundRectPath(c, cx, y - 3, 14, 5, 2); c.fill();
+      c.fillStyle = PAL.sub; c.fillText(it.label, cx + 20, y);
+      cx += 76;
+    }
+    c.restore();
+  }
+
+  function drawDailyVolume(c, t, candleReveal, audio) {
+    c.save();
+    c.fillStyle = PAL.sub; c.font = `700 15px ${FONT_CN}`;
+    c.textAlign = 'left'; c.textBaseline = 'bottom';
+    c.fillText(META.volTitleDaily, VOL.x, VOL.y - 6);
+
+    const vMax = META.volMax;
+    const yT = VOL.y + VOL.h - (META.volThreshold / vMax) * VOL.h;
+    c.strokeStyle = hexAlpha(PAL.accent, 0.45); c.lineWidth = 1.2; c.setLineDash([6, 5]);
+    c.beginPath(); c.moveTo(VOL.x, yT); c.lineTo(VOL.x + VOL.w, yT); c.stroke();
+    c.setLineDash([]);
+    c.fillStyle = PAL.accent; c.font = `700 14px ${FONT_MA}`;
+    c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillText(META.volThresholdLabel, VOL.x + VOL.w + 14, yT);
+
+    c.strokeStyle = PAL.gridMajor;
+    c.beginPath(); c.moveTo(VOL.x, VOL.y + VOL.h); c.lineTo(VOL.x + VOL.w, VOL.y + VOL.h); c.stroke();
+
+    const barW = 26;
+    for (let i = 0; i < DAILY.length; i++) {
+      const rev = clamp(candleReveal(i), 0, 1.15);
+      if (rev <= 0.01) continue;
+      const d = DAILY[i];
+      const cx = dailyX(i);
+      const bh = (d.v / vMax) * VOL.h * rev;
+      const by = VOL.y + VOL.h - bh;
+      const isUp = d.c >= d.o;
+      const isOver = d.v >= META.volThreshold;
+
+      if (T.isLight || THEME_ID === 'minimal-pro' || THEME_ID === 'bloomberg-amber') {
+        c.fillStyle = isOver ? (THEME_ID === 'bloomberg-amber' ? PAL.accent : PAL.up)
+          : hexAlpha(isUp ? PAL.up : PAL.down, T.isLight ? 0.45 : 0.68);
+      } else {
+        const g = c.createLinearGradient(cx, by, cx, VOL.y + VOL.h);
+        if (isOver) { g.addColorStop(0, PAL.accent); g.addColorStop(0.35, PAL.up); g.addColorStop(1, hexAlpha(PAL.up, 0.22)); }
+        else if (isUp) { g.addColorStop(0, hexAlpha(PAL.up, 0.85)); g.addColorStop(1, hexAlpha(PAL.up, 0.18)); }
+        else { g.addColorStop(0, hexAlpha(PAL.down, 0.85)); g.addColorStop(1, hexAlpha(PAL.down, 0.18)); }
+        c.fillStyle = g;
+      }
+      roundRectPath(c, cx - barW/2, by, barW, bh, T.candleRadius);
+      c.fill();
+
+      if (THEME_ID === 'cyber-glitch') {
+        c.fillStyle = 'rgba(7, 2, 18, 0.45)';
+        for (let sy = by + 6; sy < VOL.y + VOL.h; sy += 8) c.fillRect(cx - barW/2, sy, barW, 2);
+      } else if (THEME_ID === 'vintage-newspaper') {
+        c.strokeStyle = '#1F1A17'; c.lineWidth = 1; c.strokeRect(cx - barW/2, by, barW, bh);
+      }
+
+      if ((i === 11 || i === 12 || i === 13) && rev > 0.75) {
+        c.fillStyle = T.isLight ? PAL.text : (i === 13 ? PAL.accent : '#FFF3C4');
+        c.font = `800 13px ${FONT_MA}`;
+        c.textAlign = 'center'; c.textBaseline = 'bottom';
+        c.fillText(`${d.v.toFixed(2)}T`, cx, by - 4);
+      }
+    }
+    c.restore();
+  }
+
+  // =========================================================================
+  // INTRADAY CHART RENDERER
+  // =========================================================================
+  const I_MIN = 3634, I_MAX = 3680;
+  function intraX(u) { return CHART.x + 12 + u * (CHART.w - 24); }
+  function intraY(p) { return CHART.y + CHART.h - ((p - I_MIN) / (I_MAX - I_MIN)) * CHART.h; }
+
+  function drawIntradayChart(c, t, prog, floatIdx, audio) {
+    const levels = [3640, 3650, 3660, 3670, PREV_CLOSE];
+    c.save();
+    for (const lv of levels) {
+      const y = intraY(lv);
+      const isPrev = lv === PREV_CLOSE;
+      const isSup = lv === META.supportLevel;
+      c.strokeStyle = isPrev ? hexAlpha(PAL.accent, 0.55) : (isSup ? hexAlpha(PAL.down, 0.42) : PAL.grid);
+      c.lineWidth = isPrev || isSup ? 1.5 : 1;
+      c.setLineDash(isPrev || isSup ? [7, 5] : []);
+      c.beginPath(); c.moveTo(CHART.x, y); c.lineTo(CHART.x + CHART.w, y); c.stroke();
+      c.setLineDash([]);
+
+      c.fillStyle = isPrev ? PAL.accent : (isSup ? PAL.down : PAL.dim);
+      c.font = `700 14px ${FONT_MA}`;
+      c.textAlign = 'left'; c.textBaseline = 'middle';
+      c.fillText(isPrev ? PREV_CLOSE.toFixed(2) : lv.toFixed(0), CHART.x + CHART.w + 14, y);
+      if (isPrev) {
+        c.font = `700 13px ${FONT_CN}`; c.fillText('昨收基准', CHART.x + 12, y - 12);
+      } else if (isSup && t > 11.4) {
+        c.font = `700 13px ${FONT_CN}`; c.fillStyle = PAL.down; c.fillText(META.supportLabel, CHART.x + 12, y - 12);
+      }
+    }
+
+    const times = [
+      { u: 0.00, l: '09:30' }, { u: 0.25, l: '10:30' },
+      { u: 0.50, l: '11:30 / 13:00' }, { u: 0.75, l: '14:00' }, { u: 1.00, l: '15:00' }
+    ];
+    for (const tm of times) {
+      const tx = intraX(tm.u);
+      c.strokeStyle = PAL.grid; c.lineWidth = 1;
+      c.beginPath(); c.moveTo(tx, CHART.y); c.lineTo(tx, CHART.y + CHART.h); c.stroke();
+      c.fillStyle = PAL.dim; c.font = `700 14px ${FONT_MA}`;
+      c.textAlign = tm.u === 0 ? 'left' : tm.u === 1 ? 'right' : 'center'; c.textBaseline = 'top';
+      c.fillText(tm.l, tx, CHART.y + CHART.h + 10);
+    }
+
+    // Legend
+    c.font = `700 14px ${FONT_CN}`; c.textAlign = 'left'; c.textBaseline = 'middle';
+    c.fillStyle = T.isLight ? PAL.cyan : '#FFFFFF';
+    roundRectPath(c, CHART.x + 108, CHART.y + 8, 16, 4, 2); c.fill();
+    c.fillStyle = PAL.sub; c.fillText('分时实盘', CHART.x + 130, CHART.y + 10);
+    c.fillStyle = PAL.ma5;
+    roundRectPath(c, CHART.x + 206, CHART.y + 8, 16, 4, 2); c.fill();
+    c.fillStyle = PAL.sub; c.fillText('日内均价', CHART.x + 228, CHART.y + 10);
+    c.restore();
+
+    if (prog <= 0.001) return;
+
+    const maxI = Math.min(INTRA_N, Math.floor(floatIdx));
+    const frac = floatIdx - maxI;
+    const pts = [], avgPts = [];
+    for (let i = 0; i <= maxI; i++) {
+      pts.push({ x: intraX(INTRA[i].u), y: intraY(INTRA[i].p), p: INTRA[i].p });
+      avgPts.push({ x: intraX(INTRA[i].u), y: intraY(INTRA[i].avg) });
+    }
+    if (maxI < INTRA_N && frac > 0.001) {
+      const u = lerp(INTRA[maxI].u, INTRA[maxI + 1].u, frac);
+      const p = lerp(INTRA[maxI].p, INTRA[maxI + 1].p, frac);
+      const av = lerp(INTRA[maxI].avg, INTRA[maxI + 1].avg, frac);
+      pts.push({ x: intraX(u), y: intraY(p), p });
+      avgPts.push({ x: intraX(u), y: intraY(av) });
+    }
+    if (pts.length < 2) return;
+    const head = pts[pts.length - 1];
+
+    // Area fill
+    c.save();
+    c.beginPath(); c.moveTo(pts[0].x, CHART.y + CHART.h);
+    for (const pt of pts) c.lineTo(pt.x, pt.y);
+    c.lineTo(head.x, CHART.y + CHART.h); c.closePath();
+    const areaG = c.createLinearGradient(0, CHART.y, 0, CHART.y + CHART.h);
+    const dipPhase = t > 11.2 && t < 12.7;
+    areaG.addColorStop(0, hexAlpha(dipPhase ? PAL.down : PAL.cyan, T.isLight ? 0.16 : 0.26));
+    areaG.addColorStop(0.65, hexAlpha(PAL.ma5, 0.06));
+    areaG.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = areaG; c.fill();
+    c.restore();
+
+    // VWAP average line
+    c.save();
+    c.strokeStyle = hexAlpha(PAL.ma5, 0.85); c.lineWidth = 2.0;
+    if (THEME_ID === 'vintage-newspaper') c.setLineDash([5, 4]);
+    c.beginPath(); c.moveTo(avgPts[0].x, avgPts[0].y);
+    for (let i = 1; i < avgPts.length; i++) c.lineTo(avgPts[i].x, avgPts[i].y);
+    c.stroke();
+    c.restore();
+
+    // Intraday curve
+    c.save();
+    if (T.isLight) {
+      c.strokeStyle = THEME_ID === 'vintage-newspaper' ? '#1F1A17' : '#0F294A';
+      c.lineWidth = 3.0;
+    } else if (THEME_ID === 'bloomberg-amber') {
+      c.strokeStyle = '#FFFFFF'; c.lineWidth = 2.6;
+    } else if (THEME_ID === 'minimal-pro') {
+      c.strokeStyle = '#58A6FF'; c.lineWidth = 2.8;
+    } else {
+      const lineGrad = c.createLinearGradient(CHART.x, 0, CHART.x + CHART.w, 0);
+      lineGrad.addColorStop(0, PAL.cyan);
+      lineGrad.addColorStop(0.28, PAL.accent);
+      lineGrad.addColorStop(0.65, PAL.down);
+      lineGrad.addColorStop(0.85, PAL.up);
+      lineGrad.addColorStop(1, PAL.accent);
+      c.strokeStyle = lineGrad; c.lineWidth = 3.6;
+      if (T.useGlow) { c.shadowColor = dipPhase ? PAL.downGlow : hexAlpha(PAL.cyan, 0.65); c.shadowBlur = 16; }
+    }
+    c.lineJoin = 'round'; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) c.lineTo(pts[i].x, pts[i].y);
+    c.stroke();
+    c.restore();
+
+    // Comet cursor + crosshair
+    c.save();
+    c.strokeStyle = T.isLight ? 'rgba(31,26,23,0.22)' : 'rgba(255,255,255,0.22)';
+    c.lineWidth = 1.2; c.setLineDash([4, 4]);
+    c.beginPath(); c.moveTo(head.x, CHART.y); c.lineTo(head.x, CHART.y + CHART.h); c.stroke();
+    c.setLineDash([]);
+
+    if (T.useGlow) {
+      const haloR = 16 + audio.bass * 12;
+      const hg = c.createRadialGradient(head.x, head.y, 2, head.x, head.y, haloR);
+      hg.addColorStop(0, '#FFFFFF');
+      hg.addColorStop(0.35, hexAlpha(dipPhase ? PAL.down : PAL.accent, 0.85));
+      hg.addColorStop(1, 'rgba(255,255,255,0)');
+      c.globalCompositeOperation = 'lighter'; c.fillStyle = hg;
+      c.beginPath(); c.arc(head.x, head.y, haloR, 0, Math.PI * 2); c.fill();
+      c.globalCompositeOperation = 'source-over';
+    }
+    c.fillStyle = T.isLight ? PAL.accent : '#FFFFFF';
+    c.beginPath(); c.arc(head.x, head.y, 5.2, 0, Math.PI * 2); c.fill();
+    if (T.isLight) { c.strokeStyle = '#FFFFFF'; c.lineWidth = 2; c.stroke(); }
+
+    // Right-axis live price tag for Bloomberg & Minimal Pro
+    if (THEME_ID === 'bloomberg-amber' || THEME_ID === 'minimal-pro') {
+      const tagCol = THEME_ID === 'bloomberg-amber' ? PAL.accent : PAL.down;
+      roundRectPath(c, CHART.x + CHART.w + 8, head.y - 12, 74, 24, THEME_ID === 'minimal-pro' ? 4 : 0);
+      c.fillStyle = tagCol; c.fill();
+      c.fillStyle = '#000000'; c.font = `800 13px ${FONT_MA}`;
+      c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillText(head.p.toFixed(2), CHART.x + CHART.w + 45, head.y + 1);
+    }
+    c.restore();
+
+    // Floating Key Price Pins
+    if (prog > 0.03) drawPin(c, intraX(0), intraY(3644.20), '低开 3644.20', PAL.cyan, invLerp(0.03, 0.14, prog), 'right', -26);
+    if (prog >= 0.28) drawPin(c, intraX(0.28), intraY(3667.18), '早盘高点 3667.18', PAL.accent, invLerp(0.28, 0.36, prog), 'top', -28);
+    if (prog >= 0.65) drawPin(c, intraX(0.65), intraY(3640.41), '13:31 探底 3640.41', PAL.down, invLerp(0.65, 0.72, prog), 'top', -34);
+    if (prog >= 0.99) drawPin(c, intraX(1.0), intraY(3653.22), '收盘 3653.22', PAL.accent, invLerp(T_FINALE, T_FINALE + 0.3, t), 'left', -28);
+
+    drawIntradayVolume(c, maxI, frac, audio);
+  }
+
+  function drawPin(c, x, y, text, color, alpha, pos = 'top', dy = -26) {
+    alpha = clamp(alpha, 0, 1);
+    if (alpha <= 0.01) return;
+    c.save();
+    c.globalAlpha = easeOutCubic(alpha);
+    c.fillStyle = color;
+    if (T.useGlow) { c.shadowColor = hexAlpha(color, 0.8); c.shadowBlur = 12; }
+    c.beginPath(); c.arc(x, y, 5.2, 0, Math.PI * 2); c.fill();
+    c.shadowBlur = 0;
+    c.strokeStyle = T.isLight ? '#FFFFFF' : '#FFFFFF'; c.lineWidth = 1.6; c.stroke();
+
+    c.font = `800 14px ${FONT_CN}`;
+    const tw = c.measureText(text).width + 22, th = 27;
+    let bx = x - tw / 2, by = y + dy - th / 2;
+    if (pos === 'right') bx = x + 12;
+    if (pos === 'left') bx = x - tw - 12;
+    bx = clamp(bx, CHART.x + 4, CHART.x + CHART.w - tw - 4);
+    by = clamp(by, CHART.y + 24, CHART.y + CHART.h - th - 6);
+
+    roundRectPath(c, bx, by, tw, th, T.candleRadius > 0 ? 6 : 0);
+    c.fillStyle = T.pinBg; c.fill();
+    c.strokeStyle = hexAlpha(color, 0.78); c.lineWidth = 1.4; c.stroke();
+    c.fillStyle = T.pinText; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(text, bx + tw / 2, by + th / 2 + 1);
+    c.restore();
+  }
+
+  function drawIntradayVolume(c, maxI, frac, audio) {
+    c.save();
+    c.fillStyle = PAL.sub; c.font = `700 15px ${FONT_CN}`;
+    c.textAlign = 'left'; c.textBaseline = 'bottom';
+    c.fillText(META.volTitleIntra, VOL.x, VOL.y - 6);
+
+    c.strokeStyle = PAL.gridMajor; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(VOL.x, VOL.y + VOL.h); c.lineTo(VOL.x + VOL.w, VOL.y + VOL.h); c.stroke();
+
+    const stepW = (VOL.w - 24) / INTRA_N;
+    const bw = Math.max(4, stepW * 0.66);
+    for (let i = 0; i <= maxI; i++) {
+      const pt = INTRA[i];
+      const prevP = i > 0 ? INTRA[i - 1].p : INTRA[0].p;
+      const isUp = pt.p >= prevP;
+      const grow = i === maxI ? clamp(frac * 1.4, 0.25, 1) : 1;
+      const bh = clamp((pt.v / 1.85) * VOL.h * grow, 4, VOL.h);
+      const bx = intraX(pt.u) - bw / 2, by = VOL.y + VOL.h - bh;
+      const isSpike = pt.v > 1.35;
+
+      c.fillStyle = isSpike ? (isUp ? PAL.accent : PAL.down) : hexAlpha(isUp ? PAL.up : PAL.down, T.isLight ? 0.55 : 0.72);
+      if (T.useGlow && isSpike) { c.shadowColor = hexAlpha(isUp ? PAL.accent : PAL.down, 0.55 + audio.bass * 0.3); c.shadowBlur = 10; }
+      roundRectPath(c, bx, by, bw, bh, T.candleRadius > 0 ? 2 : 0);
+      c.fill(); c.shadowBlur = 0;
+    }
+    c.restore();
+  }
+
+  // =========================================================================
+  // GLOBAL CRIT HIT VFX ORCHESTRATION
+  // =========================================================================
+  function drawGlobalCrits(c, t) {
+    if (t >= T_CRIT1 && t < T_CRIT2 - 0.05) {
+      const cx = dailyX(11), cy = dailyY(DAILY[11].c);
+      drawImpactVFX(c, cx, cy, t - T_CRIT1, BURSTS.crit1, PAL.accent, PAL.up, 350, 1.0);
+      drawCritBadge(c, 448, 336, '⚡ 暴击 +3.73% · 一阳穿三线', '11/27 放量长阳重返 3600 · 成交破 2 万亿', PAL.up, t - T_CRIT1, 'center', -0.025, 1.80, 0.35);
+    }
+    if (t >= T_DOUBLE && t < T_DOUBLE + 0.9) {
+      drawImpactVFX(c, dailyX(11), VOL.y + 32, t - T_DOUBLE, BURSTS.highPeak, PAL.accent, PAL.up, 180, 0.75);
+    }
+    if (t >= T_CRIT2 && t < T_MORPH_START) {
+      const cx = dailyX(12), cy = dailyY(DAILY[12].c);
+      drawImpactVFX(c, cx, cy, t - T_CRIT2, BURSTS.crit2, PAL.accent, PAL.up, 280, 0.95);
+      drawCritBadge(c, 458, 326, 'COMBO ×2 · 冲高 3674.49', '11/30 连阳加速 +1.89% · 两市 2.26 万亿', PAL.accent, t - T_CRIT2, 'center', 0.02, 1.35, 0.35);
+    }
+    if (t >= T_INTRA_HIGH && t < T_INTRA_HIGH + 1.2) {
+      drawImpactVFX(c, intraX(0.28), intraY(3667.18), t - T_INTRA_HIGH, BURSTS.highPeak, PAL.accent, PAL.cyan, 195, 0.85);
+    }
+    if (t >= T_CRIT3 && t < T_FINALE - 0.04) {
+      const lx = intraX(0.65), ly = intraY(3640.41);
+      drawImpactVFX(c, lx, ly, t - T_CRIT3, BURSTS.crit3, PAL.down, PAL.accent, 330, 1.0);
+      drawCritBadge(c, 646, 366, '⚡ 铁底暴击 · 3640.41 强承接', '双创午后急跌(科创50 -3.54%) · 沪指韧性守关', PAL.down, t - T_CRIT3, 'center', -0.018, 1.15, 0.32);
+    }
+    if (t >= T_FINALE) {
+      const dt = t - T_FINALE;
+      drawImpactVFX(c, intraX(1.0), intraY(3653.22), dt, BURSTS.finale, PAL.accent, PAL.up, 380, 1.0);
+      drawCritBadge(c, 648, 368, '★ 12.01 实盘收官 · 3653.22', '跌 0.58% 抗跌守关 · 稀土/地产护盘 · 成交 1.90万亿', PAL.accent, dt, 'center', 0.0, 2.5, 0.4);
+    }
+  }
+
+  // =========================================================================
+  // FOOTER (Theme-Adaptive: EQ / Institutional KPI / Bloomberg F-Keys / News / Pro)
+  // =========================================================================
+  function drawFooter(c, t, dispVol, audio) {
+    const y0 = 924, h = 76;
+    const chips = [
+      { n: '沪指', v: '-0.58%', col: PAL.down },
+      { n: '深成指', v: '-1.37%', col: PAL.down },
+      { n: '创业板', v: '-2.88%', col: PAL.down },
+      { n: '科创50', v: '-3.54%', col: PAL.down },
+      { n: '成交', v: `${dispVol.toFixed(2)}万亿`, col: PAL.accent }
+    ];
+
+    c.save();
+    if (T.footerStyle === 'news') {
+      c.fillStyle = PAL.text;
+      c.fillRect(84, y0, 912, 2);
+      c.fillRect(84, y0 + h, 912, 1.5);
+      chips.forEach((ch, idx) => {
+        const cx = 96 + idx * 182;
+        if (idx > 0) { c.fillStyle = 'rgba(31,26,23,0.28)'; c.fillRect(cx - 12, y0 + 10, 1, h - 20); }
+        c.textAlign = 'left'; c.textBaseline = 'top';
+        c.fillStyle = PAL.sub; c.font = `700 13px ${FONT_SERIF}`; c.fillText(ch.n, cx, y0 + 14);
+        c.fillStyle = ch.col; c.font = `900 19px ${FONT_SERIF}`; c.fillText(ch.v, cx, y0 + 38);
+      });
+      c.restore();
+      return;
+    }
+
+    roundRectPath(c, 84, y0, 912, h, T.cardRadius > 0 ? 12 : 0);
+    c.fillStyle = T.footerBg; c.fill();
+    c.strokeStyle = T.footerBorder; c.lineWidth = 1.2; c.stroke();
+
+    if (T.footerStyle === 'fkeys') {
+      chips.forEach((ch, idx) => {
+        const fx = 100 + idx * 178;
+        c.fillStyle = PAL.accent; c.fillRect(fx, y0 + 18, 30, 22);
+        c.fillStyle = '#000000'; c.font = `800 12px ${FONT_TERM}`;
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillText(`F${idx + 1}`, fx + 15, y0 + 29);
+        c.fillStyle = PAL.sub; c.font = `700 13px ${FONT_CN}`; c.textAlign = 'left';
+        c.fillText(ch.n, fx + 38, y0 + 29);
+        c.fillStyle = ch.col; c.font = `800 17px ${FONT_TERM}`;
+        c.fillText(ch.v, fx + 38, y0 + 54);
+      });
+      c.restore();
+      return;
+    }
+
+    if (T.footerStyle === 'kpi' || T.footerStyle === 'pro') {
+      chips.forEach((ch, idx) => {
+        const kx = 106 + idx * 178;
+        if (idx > 0) { c.fillStyle = T.footerBorder; c.fillRect(kx - 14, y0 + 14, 1, h - 28); }
+        c.textAlign = 'left'; c.textBaseline = 'top';
+        c.fillStyle = PAL.sub; c.font = `600 13px ${FONT_CN}`; c.fillText(ch.n, kx, y0 + 14);
+        c.fillStyle = ch.col; c.font = `800 20px ${FONT_MA}`; c.fillText(ch.v, kx, y0 + 38);
+      });
+      c.restore();
+      return;
+    }
+
+    // Default `eq` footer (dark-neon & cyber-glitch)
+    let cx = 104;
+    for (const ch of chips) {
+      c.font = `700 14px ${FONT_CN}`; c.fillStyle = PAL.sub;
+      c.textAlign = 'left'; c.textBaseline = 'top'; c.fillText(ch.n, cx, y0 + 14);
+      c.font = `800 19px ${FONT_MA}`; c.fillStyle = ch.col; c.fillText(ch.v, cx, y0 + 36);
+      cx += 130;
+    }
+
+    const eqX = 782, eqY = y0 + 56, bars = 18, gap = 10;
+    c.font = `700 12px ${FONT_MA}`; c.fillStyle = PAL.dim;
+    c.textAlign = 'right'; c.textBaseline = 'top';
+    c.fillText('♪ WE NEVER · 60FPS', 974, y0 + 10);
+
+    for (let i = 0; i < bars; i++) {
+      const wave = 0.35 + 0.65 * Math.abs(Math.sin(t * 7.5 + i * 0.58));
+      const amp = clamp((audio.rms * 0.65 + audio.bass * 0.55) * wave, 0.12, 1.0);
+      const bh = 6 + amp * 26, bx = eqX + i * gap, by = eqY - bh;
+      const col = i > 12 ? PAL.up : (i > 6 ? PAL.accent : PAL.cyan);
+      roundRectPath(c, bx, by, 5.5, bh, 2.5);
+      c.fillStyle = hexAlpha(col, 0.72 + amp * 0.28); c.fill();
+    }
+    c.restore();
+  }
+
+  function drawCornerBrackets(c, x, y, w, h, len, color) {
+    c.save();
+    c.strokeStyle = color; c.lineWidth = 2.4; c.lineCap = 'round';
+    const corners = [
+      [[x, y + len], [x, y], [x + len, y]],
+      [[x + w - len, y], [x + w, y], [x + w, y + len]],
+      [[x, y + h - len], [x, y + h], [x + len, y + h]],
+      [[x + w - len, y + h], [x + w, y + h], [x + w, y + h - len]]
+    ];
+    for (const pts of corners) {
+      c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); c.lineTo(pts[1][0], pts[1][1]); c.lineTo(pts[2][0], pts[2][1]); c.stroke();
+    }
+    c.restore();
+  }
+
+  window.TOTAL_FRAMES = TOTAL_FRAMES;
+  window.FPS = FPS;
+  window.DURATION = DURATION;
+  window.THEMES = Object.keys(THEMES);
+  window.ACTIVE_THEME = THEME_ID;
+
+  window.renderTime = function(tSec) {
+    drawScene(ctx, clamp(tSec, 0, DURATION));
+  };
+  window.renderFrame = function(frame) {
+    drawScene(ctx, clamp(Math.round(frame), 0, TOTAL_FRAMES - 1) / FPS);
+  };
+  window.READY = true;
+
+  if (!navigator.webdriver || location.search.includes('play=1')) {
+    let startTs = null;
+    function loop(ts) {
+      if (!startTs) startTs = ts;
+      window.renderTime(((ts - startTs) / 1000) % DURATION);
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  } else {
+    window.renderFrame(0);
+  }
+})();
+</script>
+</body>
+</html>
